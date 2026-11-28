@@ -68,8 +68,34 @@ def responder(viewset, request):
         return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
     except ValidationError as exc:
         return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
+    if not simular and isinstance(request.data.get("nota"), dict):
+        corpo["nota"] = _nota_junto(request, corpo["order"]["id"], request.data["nota"])
     codigo = status.HTTP_201_CREATED if corpo["created"] and not simular else status.HTTP_200_OK
     return Response(corpo, status=codigo)
+
+
+def _nota_junto(request, order_id, dados):
+    """A NFC-e que o StarChef Desktop já emitiu vem junto da venda: um envio, uma resposta.
+
+    `{xml}` registra a nota (o mesmo de `POST /invoices/register/`); `{recusa}` guarda por
+    que a venda está sem nota. Depois da venda gravada, e nunca a desfaz: falhando, a
+    resposta diz por quê (`registrada: false`) e o desktop manda pelo `/invoices/register/`
+    de sempre. StarChef sem este campo nem responde `nota`: o desktop entende o mesmo.
+    """
+    from apps.invoices.nota_do_desktop import NotaEmConflito, registrar, registrar_recusa
+    from apps.orders.models import Order
+    from apps.payments.terminals import installation_id_from_request
+
+    pedido = Order.all_objects.filter(pk=order_id).first()
+    try:
+        if dados.get("recusa"):
+            registrar_recusa(pedido, dados["recusa"], user=request.user)
+            return {"registrada": True}
+        nota, _criada = registrar(pedido, dados.get("xml"), user=request.user,
+                                  terminal=installation_id_from_request(request))
+    except (NotaEmConflito, ValidationError) as exc:
+        return {"registrada": False, "detail": "; ".join(getattr(exc, "messages", None) or [str(exc)])}
+    return {"registrada": True, "chave": nota.access_key, "status": nota.status}
 
 
 def _restaurante_da_venda(request):
