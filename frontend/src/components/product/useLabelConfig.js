@@ -18,6 +18,8 @@ export const CONFIG_PADRAO = {
   mostrarPreco: true,
   mostrarCodigo: true,
   contorno: false,
+  rotacao: 0,
+  dpi: 203,
   ajusteX: 0,
   ajusteY: 0,
 };

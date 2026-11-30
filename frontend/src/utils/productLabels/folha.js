@@ -6,7 +6,7 @@
  * perdoa: meio milímetro acumulado em 13 linhas tira a última do lugar.
  */
 import { dadosDaEtiqueta, escapeHtml, etiquetaHtml } from "./etiqueta";
-import { etiquetasPorPagina } from "./modelos";
+import { etiquetasPorPagina, papelGirado, pontoDaImpressora } from "./modelos";
 import { ESTILO_DA_ETIQUETA } from "./estilo";
 
 /**
@@ -33,37 +33,56 @@ export function paginar(lista, modelo) {
   return paginas;
 }
 
-// `ajusteX`/`ajusteY` (mm) é a calibração da impressora: cada uma puxa a
-// impressão uns milímetros para um lado, e o ajuste corrige sem trocar o modelo.
-function posicao(modelo, indice, opcoes = {}) {
+function posicao(modelo, indice) {
   const margem = modelo.margem || { top: 0, left: 0 };
   const gap = modelo.gap || { x: 0, y: 0 };
   const col = indice % modelo.colunas;
   const lin = Math.floor(indice / modelo.colunas);
   return {
-    left: margem.left + col * (modelo.etiqueta.w + gap.x) + (Number(opcoes.ajusteX) || 0),
-    top: margem.top + lin * (modelo.etiqueta.h + gap.y) + (Number(opcoes.ajusteY) || 0),
+    left: margem.left + col * (modelo.etiqueta.w + gap.x),
+    top: margem.top + lin * (modelo.etiqueta.h + gap.y),
   };
 }
 
+const GIROS = {
+  90: ({ h }) => `translate(${h}mm,0mm) rotate(90deg)`,
+  180: ({ w, h }) => `translate(${w}mm,${h}mm) rotate(180deg)`,
+  270: ({ w }) => `translate(0mm,${w}mm) rotate(270deg)`,
+};
+
+// O ajuste fino vem por fora do giro: "+X = para a direita" vale no papel como
+// ele sai da impressora, qualquer que seja o giro. É a calibração da
+// impressora — cada uma puxa a impressão uns milímetros para um lado.
+function transformacao(modelo, opcoes) {
+  const partes = [];
+  const x = Number(opcoes.ajusteX) || 0;
+  const y = Number(opcoes.ajusteY) || 0;
+  if (x || y) partes.push(`translate(${x}mm,${y}mm)`);
+  const giro = GIROS[Number(opcoes.rotacao)];
+  if (giro) partes.push(giro(modelo.pagina));
+  return partes.length ? ` style="transform:${partes.join(" ")}"` : "";
+}
+
 /** O HTML completo da janela de impressão. */
-export function documentoDeEtiquetas(lista, modelo, opcoes = {}) {
-  const { w, h } = modelo.pagina;
+export function documentoDeEtiquetas(lista, modelo, opcoesDaTela = {}) {
+  const opcoes = { ...opcoesDaTela, pontoMm: pontoDaImpressora(modelo, opcoesDaTela.dpi) };
+  const { w, h } = papelGirado(modelo, Number(opcoes.rotacao));
+  const giro = transformacao(modelo, opcoes);
   const paginas = paginar(lista, modelo)
     .map((pagina) => {
       const celulas = pagina
         .map((dados, indice) => {
           if (!dados) return "";
-          const { left, top } = posicao(modelo, indice, opcoes);
+          const { left, top } = posicao(modelo, indice);
           return `<div class="etq${opcoes.contorno ? " etq--contorno" : ""}" style="left:${left}mm;top:${top}mm">${etiquetaHtml(dados, modelo, opcoes)}</div>`;
         })
         .join("");
-      return `<section class="pagina">${celulas}</section>`;
+      return `<section class="folha"><div class="pagina"${giro}>${celulas}</div></section>`;
     })
     .join("");
   const total = lista.filter(Boolean).length;
   // Prévia (dentro do diálogo): só as etiquetas, sem a barra e sem disparar a impressão.
-  const barra = opcoes.previa ? "" : barraDaTela(total, modelo);
+  const barra = opcoes.previa ? "" : barraDaTela(total, modelo, { w, h });
   const script = opcoes.previa
     ? ""
     : `<script>window.onload=function(){window.focus();setTimeout(function(){window.print();},250);}\x3C/script>`;
@@ -71,22 +90,29 @@ export function documentoDeEtiquetas(lista, modelo, opcoes = {}) {
 <title>Etiquetas de produto — ${escapeHtml(modelo.nome)}</title>
 <style>
 @page{size:${w}mm ${h}mm;margin:0}
-:root{--pw:${w}mm;--ph:${h}mm;--ew:${modelo.etiqueta.w}mm;--eh:${modelo.etiqueta.h}mm}
+:root{--fw:${w}mm;--fh:${h}mm;--pw:${modelo.pagina.w}mm;--ph:${modelo.pagina.h}mm;--ew:${modelo.etiqueta.w}mm;--eh:${modelo.etiqueta.h}mm}
 ${ESTILO_DA_ETIQUETA}
-${opcoes.previa ? "html,body{background:transparent!important}.pagina{margin:6px auto!important}" : ""}
-</style></head><body>
+${opcoes.previa ? "html,body{background:transparent!important}.folha{margin:6px auto!important}" : ""}
+</style></head><body class="${modelo.tipo === "folha" ? "folha-comum" : "termica"}">
 ${barra}
 ${paginas}
 ${script}
 </body></html>`;
 }
 
-function barraDaTela(total, modelo) {
-  const { w, h } = modelo.pagina;
+// O passo a passo que faz o PDF sair igual na impressora: o driver define o
+// papel e, se ele estiver diferente da página, a etiqueta sai encolhida,
+// cortada ou espalhada por duas.
+function barraDaTela(total, modelo, { w, h }) {
+  const papel = `<b>${w} × ${h} mm</b>`;
+  const dicas =
+    modelo.tipo === "folha"
+      ? `Escala <b>100%</b> (ou "Tamanho real"), margens <b>Nenhuma</b>, papel ${papel}.`
+      : `No driver da impressora (Preferências de impressão): papel ${papel}, mídia <b>com intervalo (gap)</b>, não contínua.
+  Aqui: escala <b>100%</b>, margens <b>Nenhuma</b>. Sem o tamanho na lista? <b>Ctrl+Shift+P</b> abre o diálogo do sistema.`;
   return `<div class="barra-tela">
-  <div><strong>${total} etiqueta(s)</strong> · ${escapeHtml(modelo.nome)}<br>
-  <small>Na janela de impressão: escala <b>100%</b> (ou "Tamanho real"), margens <b>Nenhuma</b> e papel de <b>${w} × ${h} mm</b>.
-  Para PDF, escolha o destino "Salvar como PDF".</small></div>
+  <div><strong>${total} etiqueta(s)</strong> · ${escapeHtml(modelo.nome)} · cada página = ${modelo.tipo === "folha" ? "uma folha" : "uma fileira do rolo"}<br>
+  <small>${dicas} Para PDF, destino "Salvar como PDF".</small></div>
   <button type="button" onclick="window.print()">Imprimir / Salvar PDF</button>
 </div>`;
 }

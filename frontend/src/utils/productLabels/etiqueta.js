@@ -61,11 +61,11 @@ function precoHtml(dados) {
   );
 }
 
-function barrasHtml(dados, larguraMm, alturaMm, textoCodigoMm) {
+function barrasHtml(dados, larguraMm, alturaMm, textoCodigoMm, pontoMm) {
   if (!dados.encoded) return `<div class="etq-barras etq-sem">sem código de barras</div>`;
   const ehCode128 = dados.encoded.digits.length === 0;
   const alturaSvg = ehCode128 ? alturaMm - textoCodigoMm : alturaMm;
-  const svg = barcodeSvg(dados.encoded, { ratio: alturaSvg / larguraMm });
+  const svg = barcodeSvg(dados.encoded, { ratio: alturaSvg / larguraMm, larguraMm, alturaMm: alturaSvg, pontoMm });
   const texto = ehCode128 ? `<div class="etq-bc-txt">${escapeHtml(dados.encoded.text)}</div>` : "";
   return `<div class="etq-barras">${svg}${texto}</div>`;
 }
@@ -81,7 +81,7 @@ function codigoHtml(dados, opcoes) {
 function verticalHtml(dados, modelo, opcoes) {
   const porte = porteDaEtiqueta(modelo);
   const m = MEDIDAS[porte];
-  const barras = barrasHtml(dados, modelo.etiqueta.w - 2 * m.pad, m.barras, m.textoCodigo);
+  const barras = barrasHtml(dados, modelo.etiqueta.w - 2 * m.pad, m.barras, m.textoCodigo, opcoes.pontoMm);
   const codigo = porte !== "p" ? codigoHtml(dados, opcoes) : "";
   return (
     `<div class="etq-corpo etq-${porte}">` +
@@ -94,7 +94,7 @@ function verticalHtml(dados, modelo, opcoes) {
 
 function gondolaHtml(dados, modelo, opcoes) {
   const g = medidasDaGondola(modelo, dados, opcoes);
-  const barras = barrasHtml(dados, g.barrasW, g.barrasH, g.textoCodigo);
+  const barras = barrasHtml(dados, g.barrasW, g.barrasH, g.textoCodigo, opcoes.pontoMm);
   return (
     `<div class="etq-corpo etq-gond" style="${g.estilo}">` +
     `<div class="etq-nome">${escapeHtml(dados.nome)}</div>` +

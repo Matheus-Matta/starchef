@@ -52,7 +52,7 @@ import { useLabelConfig } from "./useLabelConfig";
 import { encodeProductBarcode } from "../../utils/barcode/svg";
 import { dadosDaEtiqueta } from "../../utils/productLabels/etiqueta";
 import { distribuirEtiquetas, documentoDeEtiquetas, imprimirEtiquetas } from "../../utils/productLabels/folha";
-import { modeloPorId } from "../../utils/productLabels/modelos";
+import { modeloPorId, papelGirado } from "../../utils/productLabels/modelos";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -88,16 +88,27 @@ function aplicarParaTodos() {
 const totalDeEtiquetas = computed(() => itens.value.reduce((soma, item) => soma + (Number(item.copias) || 0), 0));
 const opcoes = computed(() => ({ ...config.value, inicio: modelo.value.tipo === "folha" ? inicio.value : 1 }));
 
-// A prévia mostra UMA etiqueta (a do primeiro produto) em tamanho real de
-// tela, com as mesmas regras da impressão: o que se vê é o que sai.
+// A prévia segue as mesmas regras da impressão: o que se vê é o que sai. No
+// rolo mostra a fileira inteira (as 2 ou 3 colunas, já giradas); na folha,
+// só uma etiqueta, porque a página A4 não cabe no diálogo.
 const previa = computed(() => {
   const primeiro = itens.value[0]?.product;
   if (!primeiro) return "";
-  const umaEtiqueta = { ...modelo.value, pagina: modelo.value.etiqueta, colunas: 1, linhas: 1, margem: null, gap: null };
-  return documentoDeEtiquetas([dadosDaEtiqueta(primeiro)], umaEtiqueta, { ...opcoes.value, previa: true, contorno: true, ajusteX: 0, ajusteY: 0 });
+  const dados = dadosDaEtiqueta(primeiro);
+  const m = modelo.value;
+  if (m.tipo === "termica") {
+    const fileira = Array.from({ length: m.colunas }, () => dados);
+    return documentoDeEtiquetas(fileira, m, { ...opcoes.value, previa: true, contorno: true, ajusteX: 0, ajusteY: 0 });
+  }
+  const umaEtiqueta = { ...m, pagina: m.etiqueta, colunas: 1, linhas: 1, margem: null, gap: null };
+  return documentoDeEtiquetas([dados], umaEtiqueta, { ...opcoes.value, previa: true, contorno: true, ajusteX: 0, ajusteY: 0, rotacao: 0 });
 });
 // 1 mm ≈ 3,78 px na tela; folga para a margem da página.
-const alturaDaPrevia = computed(() => Math.min(260, Math.round(modelo.value.etiqueta.h * 3.78) + 24));
+const alturaDaPrevia = computed(() => {
+  const m = modelo.value;
+  const altura = m.tipo === "termica" ? papelGirado(m, Number(config.value.rotacao)).h : m.etiqueta.h;
+  return Math.min(420, Math.round(altura * 3.78) + 24);
+});
 
 function gerar() {
   const lista = distribuirEtiquetas(itens.value, { inicio: opcoes.value.inicio });

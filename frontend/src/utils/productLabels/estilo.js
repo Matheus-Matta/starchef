@@ -9,8 +9,9 @@ export const ESTILO_DA_ETIQUETA = `
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{background:#fff;color:#000}
 body{font-family:Arial,"Helvetica Neue",Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.pagina{position:relative;width:var(--pw);height:var(--ph);overflow:hidden;page-break-after:always;break-after:page}
-.pagina:last-of-type{page-break-after:auto;break-after:auto}
+.folha{position:relative;width:var(--fw);height:var(--fh);overflow:hidden;page-break-after:always;break-after:page}
+.folha:last-of-type{page-break-after:auto;break-after:auto}
+.pagina{position:absolute;left:0;top:0;width:var(--pw);height:var(--ph);transform-origin:0 0}
 .etq{position:absolute;width:var(--ew);height:var(--eh);overflow:hidden}
 .etq--contorno{outline:0.2mm dashed #888;outline-offset:-0.1mm}
 .etq-corpo{display:flex;flex-direction:column;width:100%;height:100%}
@@ -24,6 +25,9 @@ body{font-family:Arial,"Helvetica Neue",Helvetica,sans-serif;-webkit-print-color
 .etq-cod{font-family:Consolas,"Courier New",monospace;color:#222;white-space:nowrap;align-self:flex-end;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .etq-barras{display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
 .etq-barras .bc{display:block;width:100%;height:auto}
+.etq-barras .bc[width]{width:auto;max-width:none;flex:none}
+/* A cabeça térmica só imprime preto ou nada: cinza vira pontilhado. */
+.termica .etq,.termica .etq *{color:#000!important}
 .etq-bc-txt{font-family:Consolas,"Courier New",monospace;line-height:1;letter-spacing:0.05em}
 .etq-sem{color:#666;font-style:italic;border:0.2mm dashed #999;align-items:center;justify-content:center}
 
@@ -77,7 +81,7 @@ body{font-family:Arial,"Helvetica Neue",Helvetica,sans-serif;-webkit-print-color
 .barra-tela button{flex:none;padding:8px 14px;border:0;border-radius:6px;background:#22c55e;color:#04210f;font-weight:700;cursor:pointer}
 @media screen{
   html,body{background:#e2e8f0}
-  .pagina{margin:16px auto;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+  .folha{margin:16px auto;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25)}
 }
 @media print{.barra-tela{display:none}}
 `;

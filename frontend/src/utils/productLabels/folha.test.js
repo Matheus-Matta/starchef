@@ -77,11 +77,42 @@ describe("gôndola e configuração de impressão", () => {
 
   it("o ajuste fino desloca todas as etiquetas", () => {
     const html = documentoDeEtiquetas(distribuirEtiquetas([{ product: produto, copias: 1 }]), modeloPorId("termica-40x25"), { ajusteX: 1.5, ajusteY: -0.5 });
-    expect(html).toContain("left:1.5mm;top:-0.5mm");
+    expect(html).toContain("translate(1.5mm,-0.5mm)");
+  });
+
+  it("gira a impressão 180° sem mudar o papel", () => {
+    // Defeito que impede: impressora que puxa o rolo ao contrário imprimindo
+    // a etiqueta de cabeça para baixo, sem jeito de corrigir pelo sistema.
+    const html = documentoDeEtiquetas(distribuirEtiquetas([{ product: produto, copias: 1 }]), modeloPorId("termica-2col-40x25"), { rotacao: 180 });
+    expect(html).toContain("@page{size:85mm 25mm;margin:0}");
+    expect(html).toContain("translate(85mm,25mm) rotate(180deg)");
+  });
+
+  it("gira 90° trocando largura e altura do papel", () => {
+    const html = documentoDeEtiquetas(distribuirEtiquetas([{ product: produto, copias: 1 }]), modeloPorId("termica-40x25"), { rotacao: 90, ajusteX: 1 });
+    expect(html).toContain("@page{size:25mm 40mm;margin:0}");
+    expect(html).toContain("translate(1mm,0mm) translate(25mm,0mm) rotate(90deg)");
+  });
+
+  it("o rolo de 2 colunas põe uma etiqueta em cada coluna", () => {
+    // Defeito que impede: modelo de 1 coluna num rolo de 2 espalhando uma etiqueta pelas duas.
+    const lista = distribuirEtiquetas([{ product: produto, copias: 2 }]);
+    const modelo = modeloPorId("termica-2col-40x25");
+    expect(paginar(lista, modelo)).toHaveLength(1);
+    const html = documentoDeEtiquetas(lista, modelo, {});
+    expect(html).toContain("left:1.5mm;top:0mm");
+    expect(html).toContain("left:43.5mm;top:0mm");
   });
 
   it("a prévia não abre a impressão sozinha", () => {
     const html = documentoDeEtiquetas(distribuirEtiquetas([{ product: produto, copias: 1 }]), modeloPorId("termica-40x25"), { previa: true });
     expect(html).not.toContain("window.print");
+  });
+
+  it("na térmica tudo sai em preto puro", () => {
+    // Defeito que impede: cinza (#333 do preço riscado) virando pontilhado na
+    // cabeça térmica, que só imprime preto ou nada.
+    const html = documentoDeEtiquetas(distribuirEtiquetas([{ product: produto, copias: 1 }]), modeloPorId("termica-40x25"), {});
+    expect(html).toContain(`<body class="termica">`);
   });
 });

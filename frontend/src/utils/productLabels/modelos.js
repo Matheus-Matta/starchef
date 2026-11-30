@@ -12,69 +12,10 @@
  * código interno e encolhe o nome para uma linha.
  */
 
+import { ROLOS_TERMICOS } from "./rolos";
+
 export const MODELOS_DE_ETIQUETA = [
-  {
-    id: "termica-40x25",
-    nome: "Rolo térmico 40 × 25 mm",
-    tipo: "termica",
-    descricao: "1 coluna. O tamanho mais comum para produto e gôndola pequena.",
-    pagina: { w: 40, h: 25 },
-    etiqueta: { w: 40, h: 25 },
-    colunas: 1,
-    linhas: 1,
-  },
-  {
-    id: "termica-50x30",
-    nome: "Rolo térmico 50 × 30 mm",
-    tipo: "termica",
-    descricao: "1 coluna. Nome do produto com mais folga.",
-    pagina: { w: 50, h: 30 },
-    etiqueta: { w: 50, h: 30 },
-    colunas: 1,
-    linhas: 1,
-  },
-  {
-    id: "termica-60x40",
-    nome: "Rolo térmico 60 × 40 mm",
-    tipo: "termica",
-    descricao: "1 coluna. Etiqueta de gôndola, preço em destaque.",
-    pagina: { w: 60, h: 40 },
-    etiqueta: { w: 60, h: 40 },
-    colunas: 1,
-    linhas: 1,
-  },
-  {
-    id: "termica-100x30",
-    nome: "Rolo térmico 100 × 30 mm (gôndola)",
-    tipo: "termica",
-    descricao: "Tira de prateleira: código de barras à esquerda, preço grande à direita.",
-    pagina: { w: 100, h: 30 },
-    etiqueta: { w: 100, h: 30 },
-    colunas: 1,
-    linhas: 1,
-  },
-  {
-    id: "termica-80x30",
-    nome: "Rolo térmico 80 × 30 mm (gôndola)",
-    tipo: "termica",
-    descricao: "Tira de prateleira mais estreita.",
-    pagina: { w: 80, h: 30 },
-    etiqueta: { w: 80, h: 30 },
-    colunas: 1,
-    linhas: 1,
-  },
-  {
-    id: "termica-3col-33x22",
-    nome: "Rolo térmico 3 colunas 33 × 22 mm",
-    tipo: "termica",
-    descricao: "Bobina de 107 mm com 3 etiquetas por fileira.",
-    pagina: { w: 107, h: 22 },
-    etiqueta: { w: 33, h: 22 },
-    colunas: 3,
-    linhas: 1,
-    margem: { top: 0, left: 2 },
-    gap: { x: 2, y: 0 },
-  },
+  ...ROLOS_TERMICOS,
   {
     id: "a4-65",
     nome: "Folha A4 — 65 etiquetas 38,1 × 21,2 mm",
@@ -162,6 +103,25 @@ export function modeloPorId(id, personalizado) {
 }
 
 /** Etiquetas por página — usado para a "posição inicial" na folha já usada. */
+/**
+ * Giro da impressão. A impressora que puxa o rolo ao contrário imprime de
+ * cabeça para baixo (180°); o driver em retrato quando o rolo é paisagem pede
+ * 90°/270°, que troca largura e altura do papel.
+ */
+export function papelGirado(modelo, rotacao) {
+  const { w, h } = modelo.pagina;
+  return rotacao === 90 || rotacao === 270 ? { w: h, h: w } : { w, h };
+}
+
+/**
+ * Tamanho do ponto da impressora, em mm. Térmica: 203 dpi (8 pontos/mm, a
+ * mais comum — Elgin L42, Argox OS-214, Zebra GC420) ou 300 dpi. Folha:
+ * laser/jato a 600 dpi, onde o ponto é tão fino que qualquer medida serve.
+ */
+export function pontoDaImpressora(modelo, dpi) {
+  return 25.4 / (modelo.tipo === "folha" ? 600 : Number(dpi) || 203);
+}
+
 export function etiquetasPorPagina(modelo) {
   return modelo.colunas * modelo.linhas;
 }

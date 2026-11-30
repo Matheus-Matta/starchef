@@ -20,6 +20,19 @@
       <small class="lcfg__hint">"Gôndola" põe o código de barras à esquerda e o preço grande à direita.</small>
     </div>
 
+    <div v-if="modelo.tipo === 'termica'" class="lcfg__field">
+      <span class="lcfg__label">Resolução da impressora</span>
+      <SelectButton v-model="config.dpi" :options="RESOLUCOES" option-label="label" option-value="value" :allow-empty="false" />
+      <small class="lcfg__hint">Está na etiqueta embaixo da impressora. 203 dpi é a mais comum (Elgin L42, Argox OS-214, Zebra GC420).</small>
+      <small v-if="avisoDoCodigo" class="lcfg__aviso">{{ avisoDoCodigo }}</small>
+    </div>
+
+    <div class="lcfg__field">
+      <span class="lcfg__label">Girar impressão</span>
+      <SelectButton v-model="config.rotacao" :options="GIROS" option-label="label" option-value="value" :allow-empty="false" />
+      <small class="lcfg__hint">Saiu de cabeça para baixo? Use 180°. Saiu atravessada, pegando duas etiquetas? Confira as colunas do rolo no modelo e, se preciso, gire 90°.</small>
+    </div>
+
     <div v-if="modelo.tipo === 'folha'" class="lcfg__field">
       <span class="lcfg__label">Começar na posição</span>
       <InputNumber v-model="inicio" :min="1" :max="porPagina" class="lcfg__curto" />
@@ -51,7 +64,11 @@ import Checkbox from "primevue/checkbox";
 import Dropdown from "primevue/dropdown";
 import InputNumber from "primevue/inputnumber";
 import SelectButton from "primevue/selectbutton";
-import { MODELOS_DE_ETIQUETA, PERSONALIZADO, etiquetasPorPagina } from "../../utils/productLabels/modelos";
+import { encodeEan } from "../../utils/barcode/ean";
+import { moduloDoCodigo } from "../../utils/barcode/svg";
+import { disposicaoEfetiva } from "../../utils/productLabels/etiqueta";
+import { medidasDaGondola } from "../../utils/productLabels/gondola";
+import { MODELOS_DE_ETIQUETA, PERSONALIZADO, etiquetasPorPagina, pontoDaImpressora } from "../../utils/productLabels/modelos";
 
 const config = defineModel("config", { type: Object, required: true });
 const inicio = defineModel("inicio", { type: Number, default: 1 });
@@ -64,6 +81,24 @@ const DISPOSICOES = [
   { label: "Vertical", value: "vertical" },
   { label: "Gôndola", value: "gondola" },
 ];
+
+const RESOLUCOES = [
+  { label: "203 dpi", value: 203 },
+  { label: "300 dpi", value: 300 },
+];
+
+// A barra do EAN numa etiqueta estreita fica abaixo do mínimo GS1 (0,264 mm):
+// a maioria dos leitores de caixa lê, mas é bom o operador saber por quê.
+const avisoDoCodigo = computed(() => {
+  const ean = encodeEan("7891000100103");
+  const gondola = disposicaoEfetiva(props.modelo, config.value.disposicao) === "gondola";
+  const largura = gondola ? medidasDaGondola(props.modelo, { nome: "", preco: 0 }).barrasW : props.modelo.etiqueta.w - 2 * 1.2;
+  const m = moduloDoCodigo(ean, largura, pontoDaImpressora(props.modelo, config.value.dpi));
+  if (m.gs1) return "";
+  return `EAN-13 sai com barra de ${m.mm.toFixed(2).replace(".", ",")} mm (${m.pontos} pontos), abaixo do mínimo GS1 de 0,264 mm. Lê na maioria dos leitores; para o padrão completo use etiqueta de 50 mm de largura ou mais.`;
+});
+
+const GIROS = [0, 90, 180, 270].map((value) => ({ label: `${value}°`, value }));
 
 const opcoes = (tipo) => MODELOS_DE_ETIQUETA.filter((m) => m.tipo === tipo).map((m) => ({ label: m.nome, value: m.id }));
 const opcoesDeModelo = [
@@ -80,6 +115,7 @@ const opcoesDeModelo = [
 .lcfg__hint { color: var(--text-color-secondary, #64748b); font-size: 0.72rem; }
 .lcfg__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.6rem; }
 .lcfg__grid :deep(.p-inputnumber-input) { width: 100%; }
+.lcfg__aviso { color: #b45309; font-size: 0.72rem; }
 .lcfg__curto { width: 8rem; }
 .lcfg__checks { display: flex; flex-direction: column; gap: 0.45rem; }
 .lcfg__checks label { display: flex; align-items: center; gap: 0.5rem; cursor: pointer; }
