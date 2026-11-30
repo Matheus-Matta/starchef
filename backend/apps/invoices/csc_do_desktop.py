@@ -40,5 +40,10 @@ class CscDoDesktopMixin:
         segredos = segredos_de(config)
         record_audit(action=AuditLog.ACTION_PRINTED, instance=config, actor=request.user, request=request,
                      reason="CSC entregue ao StarChef Desktop", metadata={"event": "desktop_csc_delivered"})
+        # A série só deste terminal (`serie_do_terminal.py`), no mesmo pedido: ?serie= é a que ele já usa.
+        from apps.invoices.serie_do_terminal import serie_para
+        from apps.payments.terminals import installation_id_from_request
+
+        serie = serie_para(config, installation_id_from_request(request), request.query_params.get("serie"))
         return Response({"csc_id": segredos.csc_id, "csc_token": segredos.csc_token,
-                         "configured": bool(segredos.csc_id and segredos.csc_token)})
+                         "configured": bool(segredos.csc_id and segredos.csc_token), "serie": serie})

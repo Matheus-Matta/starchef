@@ -3,6 +3,7 @@ from django.db import models
 
 from apps.core.models import TenantModel
 from apps.invoices.models_ibs_cbs import IbsCbsCampos
+from apps.invoices.serie_do_terminal import SerieDoTerminal  # noqa: F401 — a série de cada StarChef Desktop
 
 
 class FiscalProfile(TenantModel, IbsCbsCampos):

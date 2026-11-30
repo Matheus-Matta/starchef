@@ -34,7 +34,7 @@
     "backend/apps/invoices/cosmos.py": 269,
     "backend/apps/invoices/fiscal.py": 223,
     "backend/apps/invoices/focus.py": 614,
-    "backend/apps/invoices/models.py": 446,
+    "backend/apps/invoices/models.py": 447,
     "backend/apps/invoices/providers.py": 394,
     "backend/apps/invoices/serializers.py": 400,
     "backend/apps/invoices/services.py": 1634,

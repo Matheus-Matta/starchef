@@ -37,6 +37,7 @@ from apps.invoices.fiscal import (
     format_access_key,
 )
 from apps.invoices.models import FiscalConfig, Invoice, InvoiceItem
+from apps.invoices.cancelar_do_desktop import provedor_do_cancelamento
 from apps.invoices.nota_do_desktop import PROVEDOR as PROVEDOR_DESKTOP, recusar_se_do_desktop
 from apps.invoices.chave_do_emitente import emitente_da_chave
 from apps.invoices import imprimir_aguardando
@@ -862,7 +863,6 @@ def cancel_fiscal_invoice(invoice, reason="", user=None):
         with tenant_context(locked.account):
             if locked.status == Invoice.STATUS_CANCELLED:
                 return locked  # idempotente: cancelar de novo nao e erro.
-            recusar_se_do_desktop(locked)
             if em_voo_recente(locked):
                 # Descartar agora a daria por "nunca autorizada" enquanto a SEFAZ
                 # pode estar autorizando — e a gravação da emissão a ressuscitaria.
@@ -874,7 +874,7 @@ def cancel_fiscal_invoice(invoice, reason="", user=None):
             config = _resolve_fiscal_config(locked.restaurant, locked.branch)
             if config is None:
                 raise ValidationError("Configuracao fiscal ativa nao encontrada para esta nota.")
-            provider = get_provider(locked.provider or config.provider)
+            provider = provedor_do_cancelamento(locked, config)  # a do desktop também, pela nuvem (ACBr)
             transmitted_event = False
 
             if locked.status == Invoice.STATUS_ISSUED:
