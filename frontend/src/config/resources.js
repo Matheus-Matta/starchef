@@ -336,6 +336,12 @@ export const resources = [
     defaultParams: {
       exclude_item_types: "EQUIPMENT,FIXED_ASSET,REUSABLE_MATERIAL,CONSUMABLE,PACKAGING,INGREDIENT",
     },
+    // Etiqueta de gôndola (nome, preço, EAN) para imprimir ou salvar em PDF —
+    // por linha ou para a seleção inteira (components/product/ProductLabelsDialog.vue).
+    pro: {
+      bulkActions: [{ key: "product-labels", label: "Imprimir etiquetas", icon: "pi pi-tag", type: "product-labels" }],
+      rowActions: [{ key: "product-labels", label: "Imprimir etiqueta", icon: "pi pi-tag", type: "product-labels" }],
+    },
     columns: [
       { key: "logo_p", label: "Imagem", type: "image" },
       { key: "internal_code", label: "Código" },

@@ -342,6 +342,7 @@
       />
       <OrderBulkDeleteDialog v-model:visible="orderDeleteVisible" :selection="selection" @completed="onInvoiceBulkCompleted" />
       <CommandBulkResetDialog v-model:visible="commandResetVisible" :selection="selection" @completed="onInvoiceBulkCompleted" />
+      <ProductLabelsDialog v-model:visible="productLabelsVisible" :products="productLabelsRows" />
       <CommandLinesDialog v-if="commandLinesVisible" v-model:visible="commandLinesVisible" />
 
       <DataTable
@@ -2471,6 +2472,7 @@ import { bulkJobToast } from "../components/data/bulkJobToast";
 import OrderBulkCancelDialog from "../components/data/OrderBulkCancelDialog.vue";
 import OrderBulkDeleteDialog from "../components/data/OrderBulkDeleteDialog.vue";
 import CommandBulkResetDialog from "../components/data/CommandBulkResetDialog.vue";
+import ProductLabelsDialog from "../components/product/ProductLabelsDialog.vue";
 import CommandLinesDialog from "../components/data/CommandLinesDialog.vue";
 import InboundHelpButton from "../components/inbound/InboundHelpButton.vue";
 import ResourceAdvancedFiltersDialog from "../components/data/ResourceAdvancedFiltersDialog.vue";
@@ -4332,7 +4334,15 @@ const orderBulkAction = ref(null);
 const orderCancelVisible = ref(false);
 const orderDeleteVisible = ref(false);
 const commandResetVisible = ref(false);
+// Etiqueta de produto: a linha (menu) ou a seleção (lote) vai direto para o diálogo.
+const productLabelsVisible = ref(false);
+const productLabelsRows = ref([]);
+function openProductLabels(rows) {
+  productLabelsRows.value = rows.filter(Boolean);
+  productLabelsVisible.value = productLabelsRows.value.length > 0;
+}
 function runBulkAction(bulkAction) {
+  if (bulkAction.type === "product-labels") return openProductLabels(selection.value);
   if (bulkAction.type === "command-bulk-reset") {
     commandResetVisible.value = true;
     return;
@@ -5150,6 +5160,7 @@ async function confirmApplyTemplate() {
 
 async function runRowAction(rowAction, row) {
   if (rowAction.type === "codes") return openCodes(row);
+  if (rowAction.type === "product-labels") return openProductLabels([row]);
   // Duplicar: abre a tela de NOVO documento pedindo a copia deste registro.
   if (rowAction.type === "duplicate" && row?.id) {
     return router.push({ name: rowAction.routeName, query: { copy: row.id } });

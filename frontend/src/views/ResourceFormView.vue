@@ -20,6 +20,7 @@
           <Button v-if="isOrder && ['open', 'awaiting_payment'].includes(record?.status)" label="Editar pedido" icon="pi pi-pencil" @click="editOrder" />
           <Button v-if="formFields" label="Editar" icon="pi pi-pencil" @click="startEdit" />
         </template>
+        <Button v-if="isProduct && record?.id && !isCreate" label="Imprimir etiqueta" severity="secondary" outlined icon="pi pi-tag" @click="productLabelsVisible = true" />
       </div>
     </header>
 
@@ -943,6 +944,7 @@
         </button>
       </template>
     </Dialog>
+    <ProductLabelsDialog v-if="isProduct && record?.id" v-model:visible="productLabelsVisible" :products="[record]" />
   </div>
 </template>
 
@@ -975,6 +977,7 @@ import Textarea from "primevue/textarea";
 import ProductVariationsEditor from "../components/product/ProductVariationsEditor.vue";
 import ProductAddonsEditor from "../components/product/ProductAddonsEditor.vue";
 import RecipeItemsEditor from "../components/product/RecipeItemsEditor.vue";
+import ProductLabelsDialog from "../components/product/ProductLabelsDialog.vue";
 import FiscalProfileDialog from "../components/restaurant/FiscalProfileDialog.vue";
 import CosmosFiscalAssist from "../components/fiscal/CosmosFiscalAssist.vue";
 import InvoiceFiscalActions from "../components/fiscal/InvoiceFiscalActions.vue";
@@ -1154,6 +1157,7 @@ function applyCosmosSuggestion(suggestion) {
   }
 }
 const isProduct = computed(() => resolveDetailType(props.endpoint) === "product");
+const productLabelsVisible = ref(false);
 const isRecipe = computed(() => props.endpoint.includes("/menu/recipes"));
 const isRestaurant = computed(() => props.endpoint === "/restaurants/");
 const hasFinanceiro = computed(() => auth.hasModule("financeiro"));
