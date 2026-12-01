@@ -24,6 +24,7 @@ CONTAM_OS_EXCLUIDOS = {
     "orders.CommandBatch": "rodada de produção é histórico da comanda",
     "kitchen.KdsItemPosition": "posição interna do KDS, não é cadastro",
     "payments.PdvTerminal": "identidade da instalação: a mesma máquina não vira outra",
+    "invoices.SerieDoTerminal": "a série de um terminal apagado já tem NFC-e emitida: outro terminal nela repetiria número (613 da SEFAZ)",
     "payments.Payment": "chave de idempotência: reaproveitar duplicaria a cobrança",
     "printers.PrintJob": "um cancelamento por item, para sempre",
     "inbound_nfe.DFeDistributionDocument": "NSU da SEFAZ é único na vida do CNPJ",

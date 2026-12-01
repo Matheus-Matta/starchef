@@ -94,6 +94,13 @@ _e("fiscal_config", "invoices.FiscalConfig", conflict_policy=CLOUD, dependencies
    # (ACBrLib) repetia número. Cada nó guarda o seu (docs/FISCAL_ACBRLIB.md).
    # `cloud_next_number` idem: é o contador da série que só a nuvem emite.
    local_only_fields=("local_fiscal_url", "next_number", "cloud_next_number"))
+# A série de NFC-e de cada StarChef Desktop (`invoices/serie_do_terminal.py`).
+# Viaja porque o terminal alterna entre loja e nuvem: com uma tabela em cada
+# lado, cada servidor distribuía a série sozinho — o mesmo terminal podia
+# ganhar uma série em cada um, e dois terminais a mesma série, que é o 613 da
+# SEFAZ que ela existe para evitar. Se os dois lados registrarem o mesmo
+# terminal, a adoção fica com a linha da nuvem, como na `fiscal_config`.
+_e("serie_do_terminal", "invoices.SerieDoTerminal", conflict_policy=CLOUD, dependencies=("restaurant",))
 
 # 4. Funções, permissões e usuários. Sessão autenticada nunca sincroniza.
 # `permission` NÃO sincroniza — ver `decisions.py`. É catálogo global
