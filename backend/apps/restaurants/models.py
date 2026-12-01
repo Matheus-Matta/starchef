@@ -109,6 +109,10 @@ class Restaurant(TenantBaseModel):
     # contrário. Uma regra nova que nasce ligada tranca operação no dia do
     # deploy, sem ninguém ter pedido.
     item_cancel_window_seconds = models.PositiveIntegerField(default=0)
+    # Cancelar item e pedido SEM SENHA, para qualquer usuário da loja (PDV e web).
+    # O cancelamento continua registrado com quem fez e o motivo. Desligado por
+    # padrão: ligar é decisão da loja, não do deploy.
+    cancel_without_password = models.BooleanField(default=False)
     # O CÓDIGO DE QUEM LANÇOU, num aparelho compartilhado.
     #
     # Ligado, o app do garçom pede um código antes de criar pedido ou lançar item,

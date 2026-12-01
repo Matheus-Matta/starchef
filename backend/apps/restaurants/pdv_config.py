@@ -41,6 +41,7 @@ class PdvConfigView(APIView):
             "restaurant": str(restaurante.pk) if restaurante else None,
             "ip_server_local": url_da_api(ip_local),
             "somente_nuvem": so_nuvem,
+            "cancel_without_password": bool(getattr(restaurante, "cancel_without_password", False)),
             "ip_server_nuvem": ip_server_nuvem(),
         })
 

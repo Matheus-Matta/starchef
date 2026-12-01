@@ -58,6 +58,10 @@ def _can_authorize_cancellation(request, restaurant, account_id, permission="ord
     o pedido e a auditoria: sem eles, o registro dizia apenas que o operador
     cancelou, e a pergunta "quem liberou?" ficava sem resposta.
     """
+    # A loja escolheu cancelar sem senha: quem cancela é o próprio operador
+    # (fica no pedido como "Própria"). Só o cancelamento: desconto segue igual.
+    if permission == "orders.cancel" and getattr(restaurant, "cancel_without_password", False):
+        return True, None, Order.AUTHORIZATION_OWN
 
 
     cash_password = str(request.data.get("cash_password") or "")
