@@ -29,7 +29,7 @@ export function medidasDaGondola(modelo, dados, opcoes = {}) {
   const fonteNome = limitar(Math.min(fonteCheia, porLargura), 1.8, 3.8);
   // A altura reservada ao nome usa a fonte cheia: o código e o preço não mudam
   // de lugar de um produto para outro na mesma tira.
-  const alturaCorpo = alturaUtil - fonteCheia * 1.15 * linhasNome - 0.6;
+  const alturaCorpo = alturaUtil - fonteCheia * 1.2 * linhasNome - 0.6;
   const fontePequena = Math.max(1.5, fonteCheia * 0.7);
 
   // Código de barras: pouco menos da metade da largura, a altura que sobrar.

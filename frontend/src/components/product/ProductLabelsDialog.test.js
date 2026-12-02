@@ -49,4 +49,43 @@ describe("etiquetas de produto em lote", () => {
     expect(texto).toContain("EAN-13: 7891000100103");
     expect(texto).toContain("Code 128: F1");
   });
+
+  it("diz qual papel configurar no driver, já com o giro", async () => {
+    // Defeito que impede: driver com papel diferente da página e o navegador
+    // "ajustando" a etiqueta — ela sai ampliada, espalhada por duas.
+    const tela = montar();
+    tela.vm.$.setupState.config.papel = "rolo";
+    tela.vm.$.setupState.config.rolo = { largura: 35, altura: 50, colunas: 1 };
+    tela.vm.$.setupState.config.rotacao = 90;
+    await flushPromises();
+    expect(tela.text()).toContain("Papel no driver da impressora: 50 × 35 mm");
+    expect(tela.text()).toContain("Escala 100%");
+  });
+
+  it("na folha A4 o giro não vale: a prévia e o papel são os da folha", async () => {
+    // Defeito que impede: giro salvo do rolo deitando a folha A4 na impressão
+    // enquanto a prévia (sem giro) mostrava a folha em pé.
+    const tela = montar();
+    tela.vm.$.setupState.config.papel = "folha";
+    tela.vm.$.setupState.config.folhaId = "a4-65";
+    tela.vm.$.setupState.config.rotacao = 90;
+    await flushPromises();
+    expect(tela.text()).toContain("Papel no driver da impressora: 210 × 297 mm");
+    expect(tela.vm.$.setupState.opcoes.rotacao).toBe(0);
+  });
+
+  it("avisa o produto cujo código não cabe na medida escolhida", async () => {
+    // Defeito que impede: descobrir só no caixa que o código saiu cortado.
+    const tela = mount(ProductLabelsDialog, {
+      props: { visible: true, products: [{ id: "p3", name: "Pão", ean: "", internal_code: "PADARIA-PAO-FRANCES-0001", current_price: "19.90" }] },
+      global: { plugins: [PrimeVue, ToastService], stubs: { Dialog: { template: "<div><slot /><slot name=\"footer\" /></div>" } } },
+    });
+    tela.vm.$.setupState.config.papel = "rolo";
+    tela.vm.$.setupState.config.rolo = { largura: 30, altura: 20, colunas: 1 };
+    await flushPromises();
+    expect(tela.text()).toContain("não cabe nesta medida");
+    tela.vm.$.setupState.config.rolo = { largura: 100, altura: 30, colunas: 1 };
+    await flushPromises();
+    expect(tela.text()).not.toContain("não cabe nesta medida");
+  });
 });

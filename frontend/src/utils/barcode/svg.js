@@ -49,7 +49,9 @@ export function moduloDoCodigo(encoded, larguraMm, pontoMm) {
   const cabe = Math.floor(larguraMm / (modulos * pontoMm) + 1e-9);
   const pontos = Math.max(1, Math.min(maximo, cabe));
   const mm = pontos * pontoMm;
-  return { pontos, mm, gs1: !encoded.type.startsWith("EAN") || mm >= GS1_MINIMO_MM - 1e-9 };
+  // `cabe: false` = nem com barras de 1 ponto: quem desenha não pode fixar a
+  // medida (cortaria a zona de silêncio na borda) e a tela precisa avisar.
+  return { pontos, mm, cabe: cabe >= 1, gs1: !encoded.type.startsWith("EAN") || mm >= GS1_MINIMO_MM - 1e-9 };
 }
 
 /**
@@ -64,7 +66,8 @@ export function barcodeSvg(encoded, { ratio, larguraMm, alturaMm, pontoMm } = {}
   const { modules, guard, digits, quietLeft, quietRight } = encoded;
   const temTexto = digits.length > 0;
   const largura = quietLeft + modules.length + quietRight;
-  const fixo = pontoMm && larguraMm && alturaMm ? moduloDoCodigo(encoded, larguraMm, pontoMm).mm : 0;
+  const modulo = pontoMm && larguraMm && alturaMm ? moduloDoCodigo(encoded, larguraMm, pontoMm) : null;
+  const fixo = modulo?.cabe ? modulo.mm : 0;
   // Com medida fixa, a altura do viewBox é a altura pedida em módulos (pode
   // ser fracionária): a escala vertical é a mesma da horizontal, nada estica.
   const barra = fixo

@@ -15,7 +15,7 @@ body{font-family:Arial,"Helvetica Neue",Helvetica,sans-serif;-webkit-print-color
 .etq{position:absolute;width:var(--ew);height:var(--eh);overflow:hidden}
 .etq--contorno{outline:0.2mm dashed #888;outline-offset:-0.1mm}
 .etq-corpo{display:flex;flex-direction:column;width:100%;height:100%}
-.etq-nome{font-weight:700;text-transform:uppercase;line-height:1.1;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;word-break:break-word}
+.etq-nome{font-weight:700;text-transform:uppercase;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;word-break:break-word}
 .etq-meio{flex:1;display:flex;align-items:center;justify-content:space-between;gap:1mm;min-height:0}
 .etq-preco{display:flex;flex-direction:column;line-height:1;flex:none}
 .etq-de{text-decoration:line-through;color:#333}
@@ -28,7 +28,7 @@ body{font-family:Arial,"Helvetica Neue",Helvetica,sans-serif;-webkit-print-color
 .etq-barras .bc[width]{width:auto;max-width:none;flex:none}
 /* A cabeça térmica só imprime preto ou nada: cinza vira pontilhado. */
 .termica .etq,.termica .etq *{color:#000!important}
-.etq-bc-txt{font-family:Consolas,"Courier New",monospace;line-height:1;letter-spacing:0.05em}
+.etq-bc-txt{font-family:Consolas,"Courier New",monospace;line-height:1;letter-spacing:0.05em;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .etq-sem{color:#666;font-style:italic;border:0.2mm dashed #999;align-items:center;justify-content:center}
 
 /* Porte P — até 22 mm de altura: nome numa linha, sem código interno. */

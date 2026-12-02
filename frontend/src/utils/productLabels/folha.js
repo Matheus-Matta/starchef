@@ -111,7 +111,7 @@ function barraDaTela(total, modelo, { w, h }) {
       : `No driver da impressora (Preferências de impressão): papel ${papel}, mídia <b>com intervalo (gap)</b>, não contínua.
   Aqui: escala <b>100%</b>, margens <b>Nenhuma</b>. Sem o tamanho na lista? <b>Ctrl+Shift+P</b> abre o diálogo do sistema.`;
   return `<div class="barra-tela">
-  <div><strong>${total} etiqueta(s)</strong> · ${escapeHtml(modelo.nome)} · cada página = ${modelo.tipo === "folha" ? "uma folha" : "uma fileira do rolo"}<br>
+  <div><strong>${total} etiqueta(s)</strong> · ${escapeHtml(modelo.nome)} · cada página = ${modelo.tipo === "folha" ? "uma folha" : modelo.colunas > 1 ? "uma fileira do rolo" : "uma etiqueta"}<br>
   <small>${dicas} Para PDF, destino "Salvar como PDF".</small></div>
   <button type="button" onclick="window.print()">Imprimir / Salvar PDF</button>
 </div>`;

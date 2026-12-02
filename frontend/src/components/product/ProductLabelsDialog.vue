@@ -9,6 +9,11 @@
       <section class="plabels__col">
         <h4 class="plabels__titulo">Prévia</h4>
         <iframe class="plabels__previa" :srcdoc="previa" title="Prévia da etiqueta" :style="{ height: `${alturaDaPrevia}px` }" />
+        <p class="plabels__papel">
+          <i class="pi pi-info-circle" />
+          <span>Papel no driver da impressora: <strong>{{ papel.w }} × {{ papel.h }} mm</strong> · Escala 100% (não "Ajustar").
+            Papel diferente faz a etiqueta sair ampliada ou espalhada por duas.</span>
+        </p>
 
         <div class="plabels__titulo-linha">
           <h4 class="plabels__titulo">Quantidade por produto ({{ itens.length }})</h4>
@@ -23,6 +28,7 @@
             <div class="plabels__item-info">
               <strong>{{ item.product.name }}</strong>
               <small :class="{ 'plabels__aviso': !item.codigo }">{{ item.codigo || "Sem EAN nem código interno: sai sem código de barras" }}</small>
+              <small v-if="avisoDoCodigo(item)" class="plabels__aviso">{{ avisoDoCodigo(item) }}</small>
             </div>
             <InputNumber v-model="item.copias" :min="0" :max="999" show-buttons button-layout="horizontal" :input-style="{ width: '3.2rem', textAlign: 'center' }" increment-button-icon="pi pi-plus" decrement-button-icon="pi pi-minus" />
           </div>
@@ -49,10 +55,10 @@ import InputNumber from "primevue/inputnumber";
 import { useToast } from "primevue/usetoast";
 import ProductLabelsConfig from "./ProductLabelsConfig.vue";
 import { useLabelConfig } from "./useLabelConfig";
-import { encodeProductBarcode } from "../../utils/barcode/svg";
-import { dadosDaEtiqueta } from "../../utils/productLabels/etiqueta";
+import { encodeProductBarcode, moduloDoCodigo } from "../../utils/barcode/svg";
+import { dadosDaEtiqueta, larguraDoCodigo } from "../../utils/productLabels/etiqueta";
 import { distribuirEtiquetas, documentoDeEtiquetas, imprimirEtiquetas } from "../../utils/productLabels/folha";
-import { modeloPorId, papelGirado } from "../../utils/productLabels/modelos";
+import { modeloDaConfig, papelGirado, pontoDaImpressora } from "../../utils/productLabels/modelos";
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -62,7 +68,7 @@ const emit = defineEmits(["update:visible"]);
 const toast = useToast();
 
 const config = useLabelConfig();
-const modelo = computed(() => modeloPorId(config.value.modeloId, config.value.personalizado));
+const modelo = computed(() => modeloDaConfig(config.value));
 const inicio = ref(1);
 const itens = ref([]);
 const paraTodos = ref(1);
@@ -75,7 +81,7 @@ watch(
     paraTodos.value = 1;
     itens.value = props.products.map((product) => {
       const encoded = encodeProductBarcode(product);
-      return { product, copias: 1, codigo: encoded ? `${encoded.type}: ${encoded.text}` : "" };
+      return { product, encoded, copias: 1, codigo: encoded ? `${encoded.type}: ${encoded.text}` : "" };
     });
   },
   { immediate: true },
@@ -86,7 +92,23 @@ function aplicarParaTodos() {
 }
 
 const totalDeEtiquetas = computed(() => itens.value.reduce((soma, item) => soma + (Number(item.copias) || 0), 0));
-const opcoes = computed(() => ({ ...config.value, inicio: modelo.value.tipo === "folha" ? inicio.value : 1 }));
+// Giro e posição inicial são de um papel só: o giro é do rolo (a folha A4 sai
+// sempre em pé) e a posição inicial é da folha já usada.
+const opcoes = computed(() => {
+  const folha = modelo.value.tipo === "folha";
+  return { ...config.value, inicio: folha ? inicio.value : 1, rotacao: folha ? 0 : Number(config.value.rotacao) || 0 };
+});
+
+// O aviso aparece aqui, antes de imprimir — e não no caixa, quando o leitor
+// não lê o código que saiu cortado ou fino demais.
+function avisoDoCodigo(item) {
+  if (!item.encoded) return "";
+  const largura = larguraDoCodigo(modelo.value, opcoes.value, dadosDaEtiqueta(item.product));
+  const m = moduloDoCodigo(item.encoded, largura, pontoDaImpressora(modelo.value, config.value.dpi));
+  if (!m.cabe) return "Código não cabe nesta medida: sai reduzido e o leitor pode não ler. Use etiqueta mais larga ou um código mais curto.";
+  if (m.pontos < 2) return "Barras de 1 ponto nesta medida: leitor comum pode não ler. Prefira etiqueta mais larga.";
+  return "";
+}
 
 // A prévia segue as mesmas regras da impressão: o que se vê é o que sai. No
 // rolo mostra a fileira inteira (as 2 ou 3 colunas, já giradas); na folha,
@@ -103,10 +125,16 @@ const previa = computed(() => {
   const umaEtiqueta = { ...m, pagina: m.etiqueta, colunas: 1, linhas: 1, margem: null, gap: null };
   return documentoDeEtiquetas([dados], umaEtiqueta, { ...opcoes.value, previa: true, contorno: true, ajusteX: 0, ajusteY: 0, rotacao: 0 });
 });
+// O papel que o driver precisa ter. Se for outro, o navegador encolhe ou
+// amplia a página para caber — e girar não conserta isso.
+const papel = computed(() => {
+  const { w, h } = papelGirado(modelo.value, opcoes.value.rotacao);
+  return { w: +w.toFixed(1), h: +h.toFixed(1) };
+});
 // 1 mm ≈ 3,78 px na tela; folga para a margem da página.
 const alturaDaPrevia = computed(() => {
   const m = modelo.value;
-  const altura = m.tipo === "termica" ? papelGirado(m, Number(config.value.rotacao)).h : m.etiqueta.h;
+  const altura = m.tipo === "termica" ? papelGirado(m, opcoes.value.rotacao).h : m.etiqueta.h;
   return Math.min(420, Math.round(altura * 3.78) + 24);
 });
 
@@ -128,6 +156,8 @@ function gerar() {
 .plabels__titulo-linha { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.4rem; }
 .plabels__todos { display: flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; }
 .plabels__previa { width: 100%; border: 1px solid var(--surface-border, #e2e8f0); border-radius: 8px; background: #f1f5f9; }
+.plabels__papel { display: flex; gap: 0.4rem; margin: 0; font-size: 0.78rem; color: var(--text-color-secondary, #64748b); }
+.plabels__papel .pi { margin-top: 0.15rem; }
 .plabels__lista { display: flex; flex-direction: column; gap: 0.4rem; max-height: 300px; overflow-y: auto; }
 .plabels__item { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.45rem 0.6rem; border: 1px solid var(--surface-border, #e2e8f0); border-radius: 8px; }
 .plabels__item-info { display: flex; flex-direction: column; min-width: 0; }
