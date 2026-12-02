@@ -131,3 +131,17 @@ def test_a_senha_do_caixa_viaja_COMO_HASH_e_nunca_em_texto():
     assert viajou, "a loja precisa do hash para autorizar com a nuvem fora"
     assert viajou != "senha-da-casa", "o texto puro da senha viajou"
     assert identify_hasher(viajou), "o que viajou não é um hash reconhecível"
+
+
+def test_a_opcao_de_cancelar_sem_senha_chega_a_loja():
+    """`cancel_without_password` é uma opção (sim/não), não uma senha.
+
+    O filtro de segredos casa "password" por substring e a barrava: a loja
+    marcava "cancelar sem senha" na nuvem e o caixa da loja continuava pedindo
+    a senha, porque o valor nunca descia.
+    """
+    from apps.restaurants.models import Restaurant
+
+    payload = serialization.serialize(Restaurant(cancel_without_password=True), registry.require("restaurant"))
+
+    assert payload.get("cancel_without_password") is True

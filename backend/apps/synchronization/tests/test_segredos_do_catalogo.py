@@ -109,6 +109,9 @@ def test_a_lista_de_segredos_liberados_e_esta_e_nenhuma_outra():
         # deixava a LOJA sem ele — e é ela quem precisa autorizar sangria e
         # cancelamento quando a nuvem cai.
         "restaurant.cash_action_password",
+        # Não é segredo: opção sim/não de cancelar sem senha, barrada só por
+        # ter "password" no nome — a loja seguia pedindo a senha.
+        "restaurant.cancel_without_password",
         # ── Os três abaixo NÃO são segredo. ──────────────────────────────────
         #
         # Eles estão aqui porque `CAMPOS_PROIBIDOS` casa por SUBSTRING, e os

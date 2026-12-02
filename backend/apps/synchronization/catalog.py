@@ -52,7 +52,10 @@ _e("account", "accounts.Account", conflict_policy=CLOUD, exclude_fields=("plan",
 #
 # O texto puro continua sem existir em lugar nenhum: `set_cash_action_password`
 # codifica antes de gravar.
-_e("restaurant", "restaurants.Restaurant", conflict_policy=CLOUD, dependencies=("account",), allow_fields=("cash_action_password",))
+# `cancel_without_password` é uma opção sim/não, não segredo: só cai no filtro
+# porque tem "password" no nome — e sem ela a loja seguia pedindo a senha.
+_e("restaurant", "restaurants.Restaurant", conflict_policy=CLOUD, dependencies=("account",),
+   allow_fields=("cash_action_password", "cancel_without_password"))
 _e("branch", "restaurants.Branch", conflict_policy=CLOUD, dependencies=("restaurant",))
 
 # 3. Perfis fiscais e regras tributárias.
