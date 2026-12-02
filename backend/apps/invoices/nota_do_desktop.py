@@ -100,15 +100,24 @@ def registrar_cancelamento(order, dados, *, user=None):
         return nota
 
 
+# Situações do desktop que não são nota válida. Recusada e bloqueada: a venda está sem nota. As outras (na fila,
+# enviando, conferindo) chegam com o erro da última tentativa, para a retaguarda ver o que trava a nota.
+_SEM_NOTA = {"rejected": "Recusada", "blocked": "Bloqueada"}
+_A_CAMINHO = {"pending": "Na fila", "sending": "Enviando", "uncertain": "Conferindo na SEFAZ"}
+
+
 def registrar_recusa(order, dados, *, user=None):
-    """Por que a venda do desktop está sem nota. Só auditoria: nenhuma nota nasce de uma recusa."""
+    """Situação de uma nota do desktop que não saiu (recusada, bloqueada, na fila com erro). Só auditoria: nenhuma
+    nota nasce daqui."""
     dados = dados if isinstance(dados, dict) else {}
-    motivo = str(dados.get("motivo") or "").strip()[:300]
-    if dados.get("situacao") not in {"rejected", "blocked"} or not motivo:
-        raise ValidationError("Informe a situação e o motivo da recusa.")
+    situacao = dados.get("situacao")
+    rotulo = _SEM_NOTA.get(situacao) or _A_CAMINHO.get(situacao)
+    if rotulo is None:
+        raise ValidationError("Informe a situação da nota.")
+    motivo = str(dados.get("motivo") or "").strip()[:300] or f"{rotulo} no terminal, sem detalhe."
     with tenant_context(order.account):
         record_audit(action=AuditLog.ACTION_UPDATED, instance=order, actor=user, reason=motivo, metadata={
-            "event": "desktop_invoice_refused", "situacao": dados["situacao"],
+            "event": "desktop_invoice_refused" if situacao in _SEM_NOTA else "desktop_invoice_status", "situacao": situacao,
             **{campo: str(dados.get(campo) or "")[:60] for campo in ("chave", "serie", "numero")}})
 
 

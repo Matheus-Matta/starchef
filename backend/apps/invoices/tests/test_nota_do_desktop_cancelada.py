@@ -50,10 +50,17 @@ def test_recusa_fica_na_auditoria_e_nao_cria_nota(api_client, pedido):
 
     assert recusar(situacao="rejected", motivo="778 NCM inexistente", serie=50, numero=7).status_code == 200
     assert recusar(situacao="authorized", motivo="x").status_code == 400
-    assert recusar(situacao="rejected", motivo=" ").status_code == 400
+    assert recusar(situacao="qualquer", motivo="x").status_code == 400
+    # Qualquer situação que não é nota: fica registrada, com ou sem motivo.
+    assert recusar(situacao="blocked", motivo=" ").status_code == 200
+    assert recusar(situacao="uncertain", motivo="Comunicador sem resposta").status_code == 200
+    assert recusar(situacao="pending").status_code == 200
     assert not Invoice.all_objects.filter(order=pedido).exists()
     registro = AuditLog.all_objects if hasattr(AuditLog, "all_objects") else AuditLog.objects
     assert registro.filter(reason="778 NCM inexistente").count() == 1
+    assert registro.filter(reason="Bloqueada no terminal, sem detalhe.").count() == 1
+    assert registro.filter(reason="Comunicador sem resposta", metadata__event="desktop_invoice_status").count() == 1
+    assert registro.filter(reason="Na fila no terminal, sem detalhe.").count() == 1
 
 
 def _cancelar_pedido(pedido):
