@@ -30,3 +30,29 @@ def exigir_que_fale_com_a_sefaz():
             "chegam pela sincronização. Faça a consulta ou a manifestação no "
             "painel da nuvem."
         )
+
+
+def resposta_da_loja_sincronizada(metodo, restaurant_id, restaurant_name):
+    """O que a tela de notas de entrada recebe na loja sincronizada.
+
+    Na loja o certificado A1 não fica gravado (a emissão o pede emprestado à
+    nuvem), então "tem certificado?" não tem resposta aqui. Dizer que não tem
+    era aviso falso numa loja que emitia normalmente.
+    """
+    from rest_framework import status
+    from rest_framework.response import Response
+
+    mensagem = (
+        "Nesta loja a SEFAZ é consultada pela nuvem: as notas de entrada "
+        "chegam pela sincronização."
+    )
+    if metodo == "POST":
+        # 409: é o estado desta instalação, não um pedido malformado.
+        return Response({"error": mensagem, "sefaz_na_nuvem": True}, status=status.HTTP_409_CONFLICT)
+    return Response({
+        "status": "sefaz_na_nuvem",
+        "has_certificate": None,
+        "restaurant_id": str(restaurant_id),
+        "restaurant_name": restaurant_name,
+        "message": mensagem,
+    })

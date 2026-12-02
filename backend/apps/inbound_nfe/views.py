@@ -164,6 +164,8 @@ class InboundNFeViewSet(BaseTenantViewSet):
         from apps.invoices.models import FiscalConfig
         from apps.inbound_nfe.models import DFeGlobalConfig
         from apps.inbound_nfe.tasks import _perform_sync
+        from apps.inbound_nfe.services.config_fiscal import config_fiscal_da_unidade
+        from apps.inbound_nfe.services.sefaz_na_nuvem import esta_instalacao_fala_com_a_sefaz, resposta_da_loja_sincronizada
 
         restaurant_id = restaurante_escolhido(request)
 
@@ -188,16 +190,16 @@ class InboundNFeViewSet(BaseTenantViewSet):
             })
 
         restaurant_obj = Restaurant.all_objects.filter(id=restaurant_id, account=request.account).first()
-        config = FiscalConfig.all_objects.filter(
-            account=request.account,
-            restaurant_id=restaurant_id
-        ).first()
+        config = config_fiscal_da_unidade(request.account, restaurant_id)
 
         restaurant_name = (
             (restaurant_obj.trade_name if restaurant_obj else None)
             or (config.trade_name if config else None)
             or "Restaurante"
         )
+
+        if not esta_instalacao_fala_com_a_sefaz():
+            return resposta_da_loja_sincronizada(request.method, restaurant_id, restaurant_name)
 
         has_cert = bool(config and (config.certificate_file or config.certificate_ref))
 
@@ -365,7 +367,7 @@ class InboundNFeViewSet(BaseTenantViewSet):
         """
         from apps.inbound_nfe.tasks import fetch_and_process_specific_nsu
         from apps.restaurants.models import Restaurant
-        from apps.invoices.models import FiscalConfig
+        from apps.inbound_nfe.services.config_fiscal import config_fiscal_da_unidade
 
         nsu_raw = request.data.get("nsu") or request.query_params.get("nsu")
         if not nsu_raw:
@@ -382,8 +384,7 @@ class InboundNFeViewSet(BaseTenantViewSet):
 
         if not restaurant:
             # Pegar primeiro restaurante com certificado ativo
-            configs = FiscalConfig.all_objects.filter(account=request.account, certificate_file__isnull=False)
-            first_cfg = configs.first()
+            first_cfg = config_fiscal_da_unidade(request.account)
             if first_cfg and first_cfg.restaurant:
                 restaurant = first_cfg.restaurant
 
@@ -516,14 +517,14 @@ class InboundNFeViewSet(BaseTenantViewSet):
     def manifest(self, request, pk=None, *args, **kwargs):
         """Faz a manifestação do destinatário na SEFAZ."""
         import re
-        from apps.invoices.models import FiscalConfig
+        from apps.inbound_nfe.services.config_fiscal import config_da_nota
         from apps.inbound_nfe.tasks import _resolve_uf_code
 
         invoice = self.get_object()
         event = request.data.get("event")
         reason = request.data.get("reason", "")
 
-        config = FiscalConfig.objects.filter(account=invoice.account).first()
+        config = config_da_nota(invoice)
         cnpj_raw = (config.cnpj if config else "") or (config.certificate_cnpj if config else "") or getattr(invoice.account, "cnpj", "")
         cnpj = re.sub(r"\D", "", cnpj_raw or "")
         uf_raw = (config.uf if config else "") or ""

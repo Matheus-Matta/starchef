@@ -147,13 +147,10 @@ def _perform_sync(state: DFeSyncState):
       - Qualquer outro → parar (erro)
     """
     import time
-    from apps.invoices.models import FiscalConfig
+    from apps.inbound_nfe.services.config_fiscal import config_fiscal_da_unidade
 
     account = state.account
-    config = FiscalConfig.all_objects.filter(
-        account=account,
-        restaurant_id=state.restaurant_id
-    ).first() or FiscalConfig.all_objects.filter(account=account).first()
+    config = config_fiscal_da_unidade(account, state.restaurant_id)
 
     # Resolver CNPJ
     cnpj = state.cnpj
@@ -327,11 +324,9 @@ def fetch_and_process_specific_nsu(account, restaurant, nsu: str) -> dict:
     e processa a NF-e e seus itens imediatamente.
     """
     from apps.invoices.models import FiscalConfig
+    from apps.inbound_nfe.services.config_fiscal import config_fiscal_da_unidade
 
-    config = FiscalConfig.all_objects.filter(
-        account=account,
-        restaurant=restaurant
-    ).first() or FiscalConfig.all_objects.filter(account=account).first()
+    config = config_fiscal_da_unidade(account, restaurant.id if restaurant else None)
 
     cnpj_raw = ""
     if config:

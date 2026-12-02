@@ -7,6 +7,7 @@ import requests
 import xml.etree.ElementTree as ET
 from django.utils import timezone
 
+from apps.inbound_nfe.services.config_fiscal import config_da_nota
 from apps.inbound_nfe.services.certificate import (
     get_certificate_objects,
     get_certificate_paths,
@@ -361,11 +362,7 @@ def register_science(invoice, user=None) -> tuple[bool, str]:
         return True, "Ciência já registrada e XML completo já disponível."
 
     # 2. Obter configurações fiscais do restaurante
-    config = FiscalConfig.all_objects.filter(account=invoice.account)
-    if invoice.restaurant_id:
-        config_obj = config.filter(restaurant_id=invoice.restaurant_id).first() or config.first()
-    else:
-        config_obj = config.first()
+    config_obj = config_da_nota(invoice)
 
     cnpj = (
         (config_obj.cnpj if config_obj else '')
@@ -510,11 +507,7 @@ def fetch_full_xml(invoice) -> bool:
     if not invoice or not invoice.access_key:
         return False
 
-    config = FiscalConfig.all_objects.filter(account=invoice.account)
-    if invoice.restaurant_id:
-        config_obj = config.filter(restaurant_id=invoice.restaurant_id).first() or config.first()
-    else:
-        config_obj = config.first()
+    config_obj = config_da_nota(invoice)
 
     cnpj = (
         (config_obj.cnpj if config_obj else '')
@@ -680,11 +673,7 @@ def confirm_science(invoice):
 def confirm_operation(invoice, user=None):
     """Atalho para Confirmação da Operação (210200), usado após conferência física/estoque."""
     from apps.invoices.models import FiscalConfig
-    config = FiscalConfig.all_objects.filter(account=invoice.account)
-    if invoice.restaurant_id:
-        config_obj = config.filter(restaurant_id=invoice.restaurant_id).first() or config.first()
-    else:
-        config_obj = config.first()
+    config_obj = config_da_nota(invoice)
 
     cnpj = (
         (config_obj.cnpj if config_obj else '')

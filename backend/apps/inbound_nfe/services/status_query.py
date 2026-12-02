@@ -14,6 +14,7 @@ from django.utils import timezone
 
 from apps.inbound_nfe.models import InboundNFe
 from apps.inbound_nfe.services.certificate import get_certificate_paths, cleanup_temp_files
+from apps.inbound_nfe.services.config_fiscal import config_da_nota
 from apps.inbound_nfe.services.cancellation import apply_cancellation
 
 logger = logging.getLogger(__name__)
@@ -124,12 +125,7 @@ def query_nfe_status_sefaz(invoice: InboundNFe, actor=None) -> Dict[str, Any]:
     if not access_key or len(access_key) != 44:
         raise ValueError(f"Chave de acesso inválida para consulta: '{access_key}'")
 
-    from apps.invoices.models import FiscalConfig
-    config = None
-    if invoice.restaurant_id:
-        config = FiscalConfig.all_objects.filter(restaurant_id=invoice.restaurant_id).first()
-    if not config and invoice.account_id:
-        config = FiscalConfig.all_objects.filter(account_id=invoice.account_id).first()
+    config = config_da_nota(invoice)
 
     raw_env = config.environment if config and config.environment else "1"
     is_prod = str(raw_env) in ("1", "production")

@@ -10,8 +10,8 @@ from rest_framework import status
 from rest_framework.response import Response
 
 from apps.inbound_nfe.models import DFeSyncState
+from apps.inbound_nfe.services.config_fiscal import config_fiscal_da_unidade
 from apps.inbound_nfe.tenant_scope import restaurante_escolhido
-from apps.invoices.models import FiscalConfig
 
 
 def gravar_nsu_manual(request):
@@ -29,18 +29,7 @@ def gravar_nsu_manual(request):
 
     restaurant_id = restaurante_escolhido(request)
 
-    config = None
-    if restaurant_id:
-        config = FiscalConfig.objects.filter(
-            account=request.account,
-            restaurant_id=restaurant_id
-        ).first()
-
-    if not config:
-        config = (
-            FiscalConfig.objects.filter(account=request.account, is_active=True).first()
-            or FiscalConfig.objects.filter(account=request.account).first()
-        )
+    config = config_fiscal_da_unidade(request.account, restaurant_id)
 
     cnpj = re.sub(r'\D', '', (config.cnpj if config else '') or (config.certificate_cnpj if config else '') or '')
 

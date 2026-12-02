@@ -13,15 +13,11 @@ def get_pfx_bytes_and_password(account, restaurant_id=None) -> tuple[bytes, byte
     situação), e por isso é aqui que a loja sincronizada é barrada.
     """
     from apps.inbound_nfe.services.sefaz_na_nuvem import exigir_que_fale_com_a_sefaz
-    from apps.invoices.models import FiscalConfig
+    from apps.inbound_nfe.services.config_fiscal import config_fiscal_da_unidade
 
     exigir_que_fale_com_a_sefaz()
 
-    qs = FiscalConfig.all_objects.filter(account=account)
-    if restaurant_id:
-        config = qs.filter(restaurant_id=restaurant_id).first()
-    else:
-        config = qs.filter(certificate_file__isnull=False).first() or qs.first()
+    config = config_fiscal_da_unidade(account, restaurant_id)
 
     if not config or (not config.certificate_file and not config.certificate_ref):
         raise ValueError("Certificado Digital A1 (.pfx) não configurado para esta unidade.")

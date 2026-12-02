@@ -75,6 +75,11 @@
             </div>
           </div>
 
+          <div v-else-if="dfeSyncInfo.status === 'sefaz_na_nuvem'" class="rpro__dfe-alert rpro__dfe-alert--info">
+            <div class="rpro__dfe-alert-icon"><i class="pi pi-cloud" /></div>
+            <div class="rpro__dfe-alert-info"><strong>{{ dfeSyncInfo.restaurant_name }}</strong><p>{{ dfeSyncInfo.message }}</p></div>
+          </div>
+
           <div v-else-if="dfeSyncInfo.has_certificate === false" class="rpro__dfe-alert rpro__dfe-alert--warning">
             <div class="rpro__dfe-alert-icon"><i class="pi pi-shield" /></div>
             <div class="rpro__dfe-alert-info">
@@ -2901,6 +2906,10 @@ async function triggerSefazSync() {
       detail: "Selecione uma unidade específica na barra lateral (menu superior) para sincronizar com a SEFAZ.",
       life: 5000,
     });
+    return;
+  }
+  if (dfeSyncInfo.value?.status === "sefaz_na_nuvem") {
+    toast.add({ severity: "info", summary: "Consulta pela nuvem", detail: dfeSyncInfo.value.message, life: 6000 });
     return;
   }
   if (dfeSyncInfo.value?.has_certificate === false) {
