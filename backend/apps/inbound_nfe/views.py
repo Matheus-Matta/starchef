@@ -774,12 +774,12 @@ class InboundNFeViewSet(BaseTenantViewSet):
             ids = [i.strip() for i in ids.split(",") if i.strip()]
 
         qs = self.get_queryset()
+        # Fora do `if`: o manifest do ZIP também o lê com notas marcadas.
+        # `cair_no_perfil=False`: sem restaurante, é o consolidado da conta.
+        restaurant_id = restaurante_escolhido(request, cair_no_perfil=False)
         if not export_all and ids:
             qs = qs.filter(id__in=ids)
         else:
-            # `cair_no_perfil=False`: sem restaurante escolhido, este
-            # relatório é o consolidado da conta e não recebe filtro nenhum.
-            restaurant_id = restaurante_escolhido(request, cair_no_perfil=False)
             if restaurant_id:
                 qs = qs.filter(restaurant_id=restaurant_id)
 
