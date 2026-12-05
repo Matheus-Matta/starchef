@@ -37,7 +37,8 @@ def test_supplier_crud_is_available_in_logistics(api_client, account_with_logist
 
     assert response.status_code == 201, response.data
     assert response.data["name"] == "Distribuidora Brasil"
-    assert response.data["restaurant"] is None
+    # Nasce no restaurante do gerente: o do vizinho nao o enxerga.
+    assert [str(r) for r in response.data["restaurants"]] == [str(response.data["restaurant"])]
 
 
 def test_bulk_ingredients_create_all_rows_with_default_supplier(
@@ -173,8 +174,9 @@ def test_stock_entry_returns_specific_nested_field_error(
 # ------------------------------- insumo da conta, estoque localizado no armazem
 
 
-def test_ingredient_is_shared_across_restaurants(api_client, account_with_logistica, restaurant):
-    """O insumo e cadastro da CONTA: "farinha" e a mesma em toda a rede."""
+def test_ingredient_nasce_no_restaurante_de_quem_cria(api_client, account_with_logistica, restaurant):
+    """Um registro por conta, visivel so nos restaurantes vinculados: "farinha"
+    nao se duplica por unidade, mas o gerente do vizinho nao a ve sem vinculo."""
     response = api_client.post(
         "/api/v1/menu/ingredients/",
         {"name": "Farinha de trigo", "unit": "kg", "restaurant": str(restaurant.id)},
@@ -183,9 +185,9 @@ def test_ingredient_is_shared_across_restaurants(api_client, account_with_logist
 
     assert response.status_code == 201, response.data
     ingredient = Ingredient.all_objects.get(pk=response.data["id"])
-    # Mesmo com restaurante no corpo, o vinculo nao e gravado — senao o insumo
-    # sumiria da busca das outras unidades.
-    assert ingredient.restaurant_id is None
+    assert ingredient.restaurant_id == restaurant.id
+    assert set(Ingredient.restaurants.through.objects.filter(ingredient_id=ingredient.id)
+               .values_list("restaurant_id", flat=True)) == {restaurant.id}
     assert ingredient.branch_id is None
 
 

@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from apps.core.modules import MODULE_FINANCEIRO
 from apps.core.access import is_tenant_admin
 from apps.core.viewsets import BaseTenantViewSet
+from apps.core.vinculo_restaurantes import VinculoDeRestaurantesMixin
 from apps.invoices.csc_do_desktop import CscDoDesktopMixin
 from apps.invoices.acoes_da_nota import InvoiceAcoesMixin
 from apps.invoices.focus import (
@@ -46,11 +47,11 @@ from apps.invoices.services import (
 from apps.restaurants.models import Restaurant
 
 
-class FiscalProfileViewSet(BaseTenantViewSet):
+class FiscalProfileViewSet(VinculoDeRestaurantesMixin, BaseTenantViewSet):
     """Grupos tributarios (CFOP/CSOSN/NCM + aliquotas) reutilizados pelos produtos.
 
-    Cadastro da CONTA, compartilhado entre restaurantes (ver `FiscalProfile`):
-    o payload nao precisa mandar restaurante/filial — eles ficam nulos.
+    Reutilizavel entre os restaurantes vinculados (ver `FiscalProfile`): sem
+    lista no payload, nasce no restaurante de quem cria.
     """
 
     required_module = MODULE_FINANCEIRO

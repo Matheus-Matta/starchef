@@ -117,7 +117,8 @@ ambiente selecionado.
 
 ### 1.3 Produtos e perfis fiscais
 
-O perfil fiscal é compartilhado pela conta e pode ser associado a vários
+O perfil fiscal é um cadastro da conta, visível nos restaurantes vinculados a
+ele (`restaurants`, ver `docs/BACKEND.md` §5), e pode ser associado a vários
 produtos. Ele contém NCM, CEST, CFOP, origem, CSOSN/CST, alíquotas de ICMS,
 PIS/COFINS e tributos aproximados.
 

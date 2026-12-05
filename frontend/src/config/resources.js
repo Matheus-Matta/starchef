@@ -74,6 +74,11 @@ import { formatMoney } from "../utils/format";
 
 const optionsFromLabels = (labels) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
+// Cadastro reutilizável (categoria, adicional, insumo, fornecedor, perfil fiscal):
+// o gerente só vê o que está vinculado ao restaurante dele. Vazio ao criar, nasce
+// no restaurante da barra lateral; só o admin muda a lista (o backend ignora o resto).
+const RESTAURANTES_VINCULADOS = { name: "restaurants", label: "Restaurantes vinculados", type: "remote-multiselect", endpoint: "/restaurants/", optionLabel: "trade_name", optionValue: "id", globalScope: true, full: true, section: "Abrangência", hint: "Quem não é admin só enxerga este cadastro nos restaurantes marcados aqui." };
+
 /**
  * O aviso que aparece abaixo dos campos de preço do produto.
  *
@@ -411,6 +416,7 @@ export const resources = [
       { key: "is_active", label: "Ativa", type: "boolean" },
     ],
     formFields: [
+      RESTAURANTES_VINCULADOS,
       { name: "logo_upload", label: "Logo da categoria", type: "file", uploadMode: "avatar", previewField: "logo_url", full: true, section: "Imagem" },
       { name: "name", label: "Nome", type: "text", maxlength: 120, required: true },
       { name: "display_order", label: "Ordem de exibicao", type: "number", default: 0 },
@@ -445,7 +451,7 @@ export const resources = [
         },
       ],
     },
-    // Compartilhados entre restaurantes (reutilizáveis) — sem vínculo obrigatório.
+    // Reutilizável: vale nos restaurantes vinculados (campo RESTAURANTES_VINCULADOS).
     sharedAcrossRestaurants: true,
     // Regra de negocio (Modulo Base): o ingrediente serve para composicao/ficha
     // tecnica, SEM dados de custo/preco. Custo e estoque sao do Modulo Logistica.
@@ -459,6 +465,7 @@ export const resources = [
       { key: "is_active", label: "Ativo", type: "boolean" },
     ],
     formFields: [
+      RESTAURANTES_VINCULADOS,
       { name: "name", label: "Nome", type: "text", maxlength: 160, required: true, section: "Identificação" },
       { name: "unit", label: "Unidade de medida", type: "dropdown", options: UNIT_OPTIONS, section: "Identificação" },
       { name: "supplier", label: "Fornecedor padrão", type: "remote-dropdown", endpoint: "/stock/suppliers/", optionLabel: "name", optionValue: "id", placeholder: "Sem fornecedor padrão", module: "logistica", section: "Logística" },
@@ -482,6 +489,7 @@ export const resources = [
       { key: "is_active", label: "Ativo", type: "boolean" },
     ],
     formFields: [
+      RESTAURANTES_VINCULADOS,
       { name: "name", label: "Nome", type: "text", maxlength: 160, required: true, section: "Identificação" },
       { name: "legal_name", label: "Razão social", type: "text", maxlength: 180, section: "Identificação" },
       { name: "tax_id", label: "CPF / CNPJ", type: "text", maxlength: 18, section: "Identificação" },
@@ -610,7 +618,7 @@ export const resources = [
     name: "adicionais",
     title: "Adicionais",
     endpoint: "/menu/addons/",
-    // Compartilhados entre restaurantes (reutilizáveis) — sem vínculo obrigatório.
+    // Reutilizável: vale nos restaurantes vinculados (campo RESTAURANTES_VINCULADOS).
     sharedAcrossRestaurants: true,
     columns: [
       { key: "name", label: "Adicional" },
@@ -619,6 +627,7 @@ export const resources = [
       { key: "is_active", label: "Ativo", type: "boolean" },
     ],
     formFields: [
+      RESTAURANTES_VINCULADOS,
       { name: "name", label: "Nome", type: "text", maxlength: 120, required: true },
       { name: "price", label: "Preco (R$)", type: "decimal", required: true },
       { name: "production_sector", label: "Setor", type: "dropdown", options: SECTOR_OPTIONS },
@@ -887,6 +896,7 @@ export const resources = [
       { key: "is_active", label: "Ativo", type: "boolean" },
     ],
     formFields: [
+      RESTAURANTES_VINCULADOS,
       { name: "name", label: "Nome do perfil", type: "text", maxlength: 120, required: true, full: true, placeholder: "Ex.: Bebida, Prato padrao", section: "Identificacao", hint: "Como voce vai reconhecer este grupo tributario ao cadastrar um produto." },
       { name: "ncm", label: "NCM", type: "text", maxlength: 8, placeholder: "22021000", section: "Classificacao", hint: "8 digitos. Obrigatorio na NF-e/NFC-e." },
       { name: "cest", label: "CEST", type: "text", maxlength: 7, placeholder: "0300100", section: "Classificacao", hint: "Somente para produtos sujeitos a substituicao tributaria." },

@@ -3,10 +3,12 @@ from django.utils.text import slugify
 from rest_framework import serializers
 
 from apps.core.serializers import AUDIT_READ_ONLY_FIELDS, TenantModelSerializer, filho_reutilizavel
+from apps.core.vinculo_restaurantes import restaurante_do_recorte
 from apps.images.product_serializers import ProductImagesMixin, VariationImageMixin
 from apps.images.serializers import LogoImageMixin
 
 from apps.menu.barcodes import GTIN_LENGTHS, is_valid_gtin, normalize_barcode
+from apps.menu.saldo_do_insumo import saldo_do_insumo
 from apps.menu.units import IncompatibleUnitError, convert
 from apps.menu.models import (
     Ingredient,
@@ -387,10 +389,8 @@ class IngredientSerializer(TenantModelSerializer):
     current_stock_display = serializers.SerializerMethodField()
 
     def get_current_stock(self, obj):
-        from apps.stock.models import StockMovement
-        from django.db.models import Sum
-        val = StockMovement.all_objects.filter(ingredient=obj, deleted_at__isnull=True).aggregate(total=Sum("quantity"))["total"]
-        return float(val) if val is not None else 0.0
+        # Só os armazéns do restaurante do recorte: somava a conta inteira.
+        return float(saldo_do_insumo(obj, restaurante_do_recorte(self.context.get("request"))))
 
     def get_current_stock_display(self, obj):
         qty = self.get_current_stock(obj)

@@ -1006,8 +1006,8 @@ const props = defineProps({
   id: { type: String, default: null },
   mode: { type: String, default: "view" },
   globalScope: { type: Boolean, default: false },
-  // Recurso compartilhado entre restaurantes (categorias, adicionais, etc.):
-  // não injeta o seletor de restaurante e não herda um automaticamente.
+  // Recurso reutilizável (categorias, adicionais, etc.): o vínculo é a lista
+  // `restaurants` do próprio formulário, então não injeta o seletor único.
   sharedAcrossRestaurants: { type: Boolean, default: false },
 });
 

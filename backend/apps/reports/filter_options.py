@@ -1,4 +1,4 @@
-from django.db.models import Q
+from apps.core.vinculo_restaurantes import q_do_vinculo
 
 from apps.menu.models import ProductCategory
 from apps.payments.models import CashStation
@@ -31,7 +31,7 @@ def report_filter_options(request, section, report_filters):
         categories = ProductCategory.objects.filter(account=account, is_active=True)
         sectors = TableSector.objects.filter(account=account, is_active=True)
         if restaurant_id:
-            categories = categories.filter(Q(restaurant_id=restaurant_id) | Q(restaurant__isnull=True))
+            categories = categories.filter(q_do_vinculo(restaurant_id))
             sectors = sectors.filter(restaurant_id=restaurant_id)
         options["categories"] = _rows(categories.order_by("name"), "id", "name")
         options["sectors"] = _rows(sectors.order_by("name"), "id", "name")

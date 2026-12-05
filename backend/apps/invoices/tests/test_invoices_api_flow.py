@@ -194,8 +194,8 @@ def test_fiscal_config_create_hides_secrets_on_read(api_client, account_with_fin
     )
 
 
-def test_fiscal_profile_crud_via_api(api_client, account_with_financeiro):
-    """O perfil e um cadastro da conta: nasce sem restaurante/filial."""
+def test_fiscal_profile_crud_via_api(api_client, account_with_financeiro, manager_user):
+    """O perfil nasce no restaurante de quem cria, sem filial (vinculo_restaurantes)."""
     create_resp = api_client.post(
         "/api/v1/fiscal/profiles/",
         {"name": "Prato padrão", "cfop": "5102"},
@@ -203,8 +203,10 @@ def test_fiscal_profile_crud_via_api(api_client, account_with_financeiro):
     )
     assert create_resp.status_code == 201, create_resp.data
     profile_id = create_resp.data["id"]
-    # Compartilhado entre restaurantes — como as categorias do cardapio.
-    assert create_resp.data["restaurant"] is None
+    # O gerente cria para o proprio restaurante; antes nascia "de todos" e o
+    # gerente do vizinho o via.
+    assert str(create_resp.data["restaurant"]) == str(manager_user.profile.restaurant_id)
+    assert [str(r) for r in create_resp.data["restaurants"]] == [str(manager_user.profile.restaurant_id)]
     assert create_resp.data["branch"] is None
 
     update_resp = api_client.patch(f"/api/v1/fiscal/profiles/{profile_id}/", {"is_default": True}, format="json")

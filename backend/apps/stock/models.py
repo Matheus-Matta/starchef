@@ -4,6 +4,7 @@ from django.conf import settings
 from django.db import models
 
 from apps.core.models import TenantModel
+from apps.core.vinculo_restaurantes import restaurantes_vinculados
 
 
 class StockLocation(TenantModel):
@@ -53,7 +54,7 @@ class StockLocation(TenantModel):
 
 
 class Supplier(TenantModel):
-    """Fornecedor reutilizavel pelos insumos e documentos de entrada da conta."""
+    """Fornecedor da conta, visivel nos restaurantes de `restaurants` (vinculo_restaurantes)."""
 
     restaurant = models.ForeignKey(
         "restaurants.Restaurant",
@@ -62,6 +63,7 @@ class Supplier(TenantModel):
         related_name="supplier_set",
         on_delete=models.PROTECT,
     )
+    restaurants = restaurantes_vinculados("fornecedores_vinculados")
     name = models.CharField(max_length=160)
     legal_name = models.CharField(max_length=180, blank=True)
     tax_id = models.CharField(max_length=18, blank=True)

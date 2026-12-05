@@ -39,8 +39,9 @@ com um componente só:
 """
 from decimal import Decimal
 
-from django.db.models import Q, Sum
+from django.db.models import Sum
 
+from apps.core.vinculo_restaurantes import q_do_vinculo
 from apps.menu.models import Menu, MenuItem, Product, ProductCategory
 
 # Teto das origens dinâmicas quando o menu não define um. Um carrossel com 200
@@ -160,14 +161,12 @@ def item_entry(item, *, request=None):
 
 
 def _active_categories(menu):
-    return (
-        ProductCategory.all_objects.filter(
-            account_id=menu.account_id, is_active=True, deleted_at__isnull=True, parent__isnull=True
-        )
-        .filter(Q(restaurant_id=menu.restaurant_id) | Q(restaurant__isnull=True))
-        .select_related("logo_image")
-        .order_by("display_order", "name")
+    categorias = ProductCategory.all_objects.filter(
+        account_id=menu.account_id, is_active=True, deleted_at__isnull=True, parent__isnull=True
     )
+    if menu.restaurant_id:  # menu da conta toda leva todas; o da unidade, as vinculadas
+        categorias = categorias.filter(q_do_vinculo(menu.restaurant_id))
+    return categorias.select_related("logo_image").order_by("display_order", "name")
 
 
 def _active_products(menu):

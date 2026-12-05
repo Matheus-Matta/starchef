@@ -59,7 +59,8 @@ _e("restaurant", "restaurants.Restaurant", conflict_policy=CLOUD, dependencies=(
 _e("branch", "restaurants.Branch", conflict_policy=CLOUD, dependencies=("restaurant",))
 
 # 3. Perfis fiscais e regras tributárias.
-_e("fiscal_profile", "invoices.FiscalProfile", conflict_policy=CLOUD, dependencies=("account",))
+_e("fiscal_profile", "invoices.FiscalProfile", conflict_policy=CLOUD, dependencies=("account", "restaurant"),
+   m2m_fields={"restaurants": "id"})
 _e("fiscal_config", "invoices.FiscalConfig", conflict_policy=CLOUD, dependencies=("restaurant",),
    # Segredo de emissão: o CSC vai por canal próprio, cifrado (ver a memória
    # "CSC no terminal"). Ele NUNCA viaja no payload de sincronização.
@@ -167,7 +168,10 @@ _e("pdv_terminal", "payments.PdvTerminal", conflict_policy=CLOUD, dependencies=(
    cloud_owned_fields=("is_active", "revoked_at", "revoked_reason"))
 
 # 6-7. Cardápio, preços e fichas técnicas.
-_e("product_category", "menu.ProductCategory", conflict_policy=CLOUD, dependencies=("restaurant",))
+# `restaurants` em categoria, adicional, insumo, fornecedor e perfil fiscal diz
+# onde o cadastro aparece (core/vinculo_restaurantes.py), como no produto.
+_e("product_category", "menu.ProductCategory", conflict_policy=CLOUD, dependencies=("restaurant",),
+   m2m_fields={"restaurants": "id"})
 # `restaurants` decide em QUAIS lojas o produto existe. Sem viajar, o produto
 # desce e não aparece em loja nenhuma.
 _e("product", "menu.Product", conflict_policy=CLOUD, dependencies=("product_category", "restaurant"),
@@ -175,8 +179,9 @@ _e("product", "menu.Product", conflict_policy=CLOUD, dependencies=("product_cate
 _e("product_unit_conversion", "menu.ProductUnitConversion", conflict_policy=CLOUD, dependencies=("product",))
 _e("product_variation", "menu.ProductVariation", conflict_policy=CLOUD, dependencies=("product",))
 _e("product_addon", "menu.ProductAddon", conflict_policy=CLOUD, dependencies=("product",),
-   m2m_fields={"products": "id"})
-_e("ingredient", "menu.Ingredient", conflict_policy=CLOUD, dependencies=("restaurant",), include_in_bootstrap=False)
+   m2m_fields={"products": "id", "restaurants": "id"})
+_e("ingredient", "menu.Ingredient", conflict_policy=CLOUD, dependencies=("restaurant",), include_in_bootstrap=False,
+   m2m_fields={"restaurants": "id"})
 _e("recipe", "menu.Recipe", conflict_policy=CLOUD, dependencies=("product",), include_in_bootstrap=False)
 _e("recipe_item", "menu.RecipeItem", conflict_policy=CLOUD, dependencies=("recipe", "ingredient"), include_in_bootstrap=False)
 _e("menu_catalog", "menu.Menu", conflict_policy=CLOUD, dependencies=("restaurant",), include_in_bootstrap=False)
@@ -261,8 +266,8 @@ _e("coupon", "promotions.Coupon", conflict_policy=CLOUD, dependencies=("account"
 
 # 12. Estoque. Movimento é imutável: o destino insere e nunca reescreve.
 _e("stock_location", "stock.StockLocation", conflict_policy=CLOUD, dependencies=("restaurant",))
-_e("stock_supplier", "stock.Supplier", conflict_policy=CLOUD, dependencies=("account",),
-   include_in_bootstrap=False)
+_e("stock_supplier", "stock.Supplier", conflict_policy=CLOUD, dependencies=("account", "restaurant"),
+   include_in_bootstrap=False, m2m_fields={"restaurants": "id"})
 # O modelo de etiqueta, as entradas, saídas, lotes, recebimentos e a nota de
 # entrada entraram no clone (`catalog_clone.py`): as chaves que o movimento e
 # a configuração apontam para eles viajam inteiras.

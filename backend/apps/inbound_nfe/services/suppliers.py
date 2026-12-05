@@ -32,6 +32,7 @@ def _achar(account, documento):
 
 def ensure_supplier_from_nfe(parsed, *, account, restaurant=None):
     """Devolve o fornecedor do emitente. Nunca derruba a importação."""
+    from apps.core.vinculo_restaurantes import vincular
     from apps.stock.models import Supplier
 
     documento = _digitos(parsed.supplier_cnpj or getattr(parsed, "supplier_cpf", ""))
@@ -54,14 +55,18 @@ def ensure_supplier_from_nfe(parsed, *, account, restaurant=None):
                 setattr(existente, campo, dados[campo])
             if faltando:
                 existente.save(update_fields=[*faltando, "updated_at"])
+            # A nota do B com fornecedor que só o A usava: o B passa a vê-lo.
+            vincular(existente, restaurant)
             return existente
         nome = (getattr(parsed, "supplier_trade_name", "") or parsed.supplier_name or documento)[:160]
         for tentativa in (nome, f"{nome[:140]} ({documento})"):
             try:
                 with transaction.atomic():
-                    return Supplier.all_objects.create(
+                    novo = Supplier.all_objects.create(
                         account=account, restaurant=restaurant, name=tentativa, tax_id=documento, **dados,
                     )
+                    vincular(novo, restaurant)
+                    return novo
             except IntegrityError:
                 continue  # nome único na conta: o segundo leva o documento
     except Exception:  # noqa: BLE001 — cadastro de apoio não pode travar a nota

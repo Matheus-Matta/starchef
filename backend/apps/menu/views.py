@@ -9,6 +9,7 @@ from apps.core.audit import record_audit
 from apps.core.models import AuditLog
 from apps.core.modules import MODULE_ECOMMERCE
 from apps.core.viewsets import BaseTenantViewSet
+from apps.core.vinculo_restaurantes import VinculoDeRestaurantesMixin, restaurante_de_quem_cria, vincular
 from apps.menu.estoque_do_produto import estoque_do_produto
 from apps.menu.models import (
     Ingredient,
@@ -37,7 +38,7 @@ from apps.menu.serializers import (
 )
 
 
-class ProductCategoryViewSet(BaseTenantViewSet):
+class ProductCategoryViewSet(VinculoDeRestaurantesMixin, BaseTenantViewSet):
     serializer_class = ProductCategorySerializer
     queryset = ProductCategory.objects.select_related("restaurant", "branch", "parent", "logo_image").all()
     filterset_fields = ["parent", "is_active"]
@@ -185,7 +186,7 @@ class ProductViewSet(BaseTenantViewSet):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class ProductAddonViewSet(BaseTenantViewSet):
+class ProductAddonViewSet(VinculoDeRestaurantesMixin, BaseTenantViewSet):
     serializer_class = ProductAddonSerializer
     queryset = ProductAddon.objects.select_related("restaurant", "branch").prefetch_related("products").all()
     filterset_fields = ["production_sector", "is_active"]
@@ -213,7 +214,7 @@ class ProductVariationViewSet(BaseTenantViewSet):
         super().perform_create(serializer)
 
 
-class IngredientViewSet(BaseTenantViewSet):
+class IngredientViewSet(VinculoDeRestaurantesMixin, BaseTenantViewSet):
     serializer_class = IngredientSerializer
     queryset = Ingredient.objects.select_related("restaurant", "branch", "supplier").all()
     filterset_fields = ["unit", "supplier", "is_active"]
@@ -242,7 +243,9 @@ class IngredientViewSet(BaseTenantViewSet):
                 created_by=request.user,
                 updated_by=request.user,
             )
+            onde = restaurante_de_quem_cria(request, request.account.id)
             for ingredient in ingredients:
+                vincular(ingredient, onde)
                 record_audit(
                     action=AuditLog.ACTION_CREATED,
                     instance=ingredient,

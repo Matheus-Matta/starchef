@@ -2,6 +2,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import models
 
 from apps.core.models import TenantModel
+from apps.core.vinculo_restaurantes import restaurantes_vinculados
 from apps.invoices.models_ibs_cbs import IbsCbsCampos
 from apps.invoices.serie_do_terminal import SerieDoTerminal  # noqa: F401 — a série de cada StarChef Desktop
 
@@ -9,9 +10,9 @@ from apps.invoices.serie_do_terminal import SerieDoTerminal  # noqa: F401 — a 
 class FiscalProfile(TenantModel, IbsCbsCampos):
     """Grupo tributario reutilizavel por produtos (CFOP/CSOSN/NCM + aliquotas).
 
-    E um cadastro DA CONTA, nao do restaurante: o mesmo "Bebida" ou "Prato
-    padrao" vale para todas as unidades, do mesmo jeito que as categorias do
-    cardapio. Quem escolhe o perfil e o PRODUTO (``menu.Product.fiscal_profile``),
+    Um registro por conta, visivel so nos restaurantes de `restaurants`
+    (ver `core/vinculo_restaurantes.py`): o mesmo "Bebida" vale para todas as
+    unidades vinculadas a ele. Quem escolhe o perfil e o PRODUTO (``menu.Product.fiscal_profile``),
     numa relacao 1:N — um perfil serve N produtos.
 
     Os valores default sao "em branco"/zero de proposito: cada conta configura
@@ -19,8 +20,8 @@ class FiscalProfile(TenantModel, IbsCbsCampos):
     aliquotas zeradas no cupom.
     """
 
-    # Compartilhado entre restaurantes (reutilizavel): o vinculo de restaurante
-    # e opcional. Sobrescreve o FK obrigatorio do TenantModel — mesmo padrao de
+    # O FK e so o dono (opcional); quem decide onde vale e `restaurants`.
+    # Sobrescreve o FK obrigatorio do TenantModel — mesmo padrao de
     # `menu.ProductCategory` / `menu.ProductAddon`.
     restaurant = models.ForeignKey(
         "restaurants.Restaurant",
@@ -29,6 +30,7 @@ class FiscalProfile(TenantModel, IbsCbsCampos):
         related_name="%(class)s_set",
         on_delete=models.PROTECT,
     )
+    restaurants = restaurantes_vinculados("perfis_fiscais_vinculados")
     name = models.CharField(max_length=120)
     ncm = models.CharField(max_length=8, blank=True, help_text="Codigo NCM do produto.")
     cest = models.CharField(max_length=7, blank=True)

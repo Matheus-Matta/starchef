@@ -242,8 +242,8 @@ export function useResourceForm({ service, formFields = [], mode, recordId, shar
         saveError.value = "Revise as configurações avançadas antes de salvar.";
         return null;
       }
-      // Recursos compartilhados não recebem restaurante/filial automáticos —
-      // pertencem à conta (a todos os restaurantes).
+      // Recursos reutilizáveis não recebem restaurante/filial automáticos: o
+      // backend os liga ao restaurante da barra lateral (vinculo_restaurantes).
       if (isCreate.value && !sharedAcrossRestaurants) {
         applyTenantDefaults(payload, { skip: formFields.map((field) => field.name) });
       }

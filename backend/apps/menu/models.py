@@ -1,6 +1,7 @@
 from django.db import models
 
 from apps.core.models import TenantModel
+from apps.core.vinculo_restaurantes import restaurantes_vinculados
 from apps.menu.product_pricing import ProductPricing
 
 UNIT_UNIT = "unit"
@@ -23,8 +24,8 @@ UNIT_CHOICES = [
 
 
 class ProductCategory(TenantModel):
-    # Categorias são compartilhadas entre restaurantes (reutilizáveis): o vínculo
-    # de restaurante é opcional. Sobrescreve o FK obrigatório do TenantModel.
+    # Reutilizável: vale nos restaurantes de `restaurants` (vinculo_restaurantes).
+    # O FK é só o dono e fica opcional. Sobrescreve o obrigatório do TenantModel.
     restaurant = models.ForeignKey(
         "restaurants.Restaurant",
         null=True,
@@ -32,6 +33,7 @@ class ProductCategory(TenantModel):
         related_name="%(class)s_set",
         on_delete=models.PROTECT,
     )
+    restaurants = restaurantes_vinculados("categorias_vinculadas")
     name = models.CharField(max_length=120)
     parent = models.ForeignKey("self", null=True, blank=True, related_name="children", on_delete=models.SET_NULL)
     display_order = models.PositiveIntegerField(default=0)
@@ -360,8 +362,8 @@ class ProductUnitConversion(TenantModel):
 
 
 class ProductAddon(TenantModel):
-    # Adicionais são compartilhados entre restaurantes (reutilizáveis): o vínculo
-    # de restaurante é opcional. Sobrescreve o FK obrigatório do TenantModel.
+    # Reutilizável: vale nos restaurantes de `restaurants` (vinculo_restaurantes).
+    # O FK é só o dono e fica opcional. Sobrescreve o obrigatório do TenantModel.
     restaurant = models.ForeignKey(
         "restaurants.Restaurant",
         null=True,
@@ -369,6 +371,7 @@ class ProductAddon(TenantModel):
         related_name="%(class)s_set",
         on_delete=models.PROTECT,
     )
+    restaurants = restaurantes_vinculados("adicionais_vinculados")
     name = models.CharField(max_length=120)
     products = models.ManyToManyField(Product, blank=True, related_name="addons")
     price = models.DecimalField(max_digits=12, decimal_places=2, default=0)
@@ -408,11 +411,11 @@ class Ingredient(TenantModel):
 
     UNIT_CHOICES = UNIT_CHOICES
 
-    # O insumo é cadastro da CONTA, não do restaurante: "farinha" é a mesma
-    # farinha em toda a rede, e duplicá-la por unidade só fazia o mesmo item
-    # aparecer várias vezes na busca. Quem localiza o estoque é o ARMAZÉM
-    # (`StockLocation`), que continua pertencendo a um restaurante — o saldo
-    # de uma unidade é a soma do que está nos armazéns dela.
+    # Um registro por CONTA ("farinha" é a mesma na rede; duplicá-la por
+    # unidade repetia o item na busca), visível só nos restaurantes de
+    # `restaurants` (vinculo_restaurantes). O FK é o dono. O estoque é do
+    # ARMAZÉM (`StockLocation`), de um restaurante: o saldo de uma unidade é
+    # a soma dos armazéns dela.
     # Sobrescreve o FK obrigatório do TenantModel.
     restaurant = models.ForeignKey(
         "restaurants.Restaurant",
@@ -421,6 +424,7 @@ class Ingredient(TenantModel):
         related_name="%(class)s_set",
         on_delete=models.PROTECT,
     )
+    restaurants = restaurantes_vinculados("insumos_vinculados")
     name = models.CharField(max_length=160)
     unit = models.CharField(max_length=12, choices=UNIT_CHOICES, default=UNIT_UNIT)
     supplier = models.ForeignKey(

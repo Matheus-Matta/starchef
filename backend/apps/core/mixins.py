@@ -14,6 +14,7 @@ from apps.core.access import is_tenant_admin
 from apps.core.audit import record_audit
 from apps.core.models import AuditLog
 from apps.core.tenant import set_current_account
+from apps.core.vinculo_restaurantes import q_do_vinculo, tem_vinculo
 
 
 def model_has_field(model, field_name):
@@ -111,6 +112,8 @@ class TenantQuerySetMixin:
         que fazia uma categoria (ou um perfil fiscal) reutilizavel sumir para
         quem nao e admin, e some do dropdown quando a tela filtra por unidade.
         """
+        if tem_vinculo(model):  # a lista `restaurants` decide, e nada é "de todos"
+            return q_do_vinculo(restaurant_id)
         field_name = self.tenant_restaurant_field
         scope = Q(**{f"{field_name}_id": restaurant_id})
         if self._is_shared_across_restaurants(model):
@@ -217,6 +220,8 @@ class AuditCreateUpdateMixin:
     # `record_audit()`. Uma falha na segunda deixava o registro criado SEM
     # rastro na auditoria — e a auditoria so vale se for completa. "Quem criou
     # este produto?" nao pode ter resposta em branco por causa de um lock.
+    herda_filial = True  # cadastro reutilizável não: vale no restaurante todo
+
     @transaction.atomic
     def perform_create(self, serializer):
         model_fields = {field.name for field in serializer.Meta.model._meta.fields}
@@ -260,7 +265,7 @@ class AuditCreateUpdateMixin:
             # Restaurante opcional (recurso compartilhado, ex.: categorias/adicionais):
             # fica nulo — pertence a conta (a todos os restaurantes).
 
-        if "branch" in model_fields and not serializer.validated_data.get("branch"):
+        if "branch" in model_fields and self.herda_filial and not serializer.validated_data.get("branch"):
             # A filial pertence a um restaurante: nunca herda a filial do perfil
             # quando um admin escolheu outro restaurante no formulário.
             selected_restaurant = serializer.validated_data.get("restaurant") or extra.get("restaurant")

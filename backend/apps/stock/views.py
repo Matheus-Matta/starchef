@@ -13,6 +13,7 @@ from apps.core.access import is_tenant_admin
 from apps.core.codes import barcode_data_uri, qr_data_uri
 from apps.core.modules import MODULE_LOGISTICA
 from apps.core.viewsets import BaseTenantViewSet, ReadOnlyTenantViewSet
+from apps.core.vinculo_restaurantes import VinculoDeRestaurantesMixin, q_do_vinculo
 from apps.menu.models import Ingredient
 from apps.stock.position_report import csv_da_posicao, dados_extras, filtrar_insumos
 from apps.stock.lots import (
@@ -87,7 +88,7 @@ class InventoryLotViewSet(BaseTenantViewSet):
     ordering = ["expiration_date", "received_at"]
 
 
-class SupplierViewSet(BaseTenantViewSet):
+class SupplierViewSet(VinculoDeRestaurantesMixin, BaseTenantViewSet):
     required_module = MODULE_LOGISTICA
     serializer_class = SupplierSerializer
     queryset = Supplier.objects.select_related("restaurant", "branch").all()
@@ -374,11 +375,11 @@ def tenant_scope_filters(request):
 
 
 def scoped_ingredients(filters):
-    """Insumos visiveis no recorte — incluindo os compartilhados pela conta.
+    """Insumos visiveis no recorte: os VINCULADOS ao restaurante.
 
-    Insumo tem `restaurant` opcional (e reutilizavel entre restaurantes), entao
-    filtrar so pelo id do restaurante escondia justamente os que valem para
-    todos — os mesmos que aparecem nos dropdowns da entrada e da saida.
+    O mesmo criterio dos dropdowns da entrada e da saida (vinculo_restaurantes).
+    Antes entravam os de `restaurant` nulo, e o gerente via na posicao os
+    insumos do restaurante vizinho, zerados.
     """
     if not filters.get("account_id"):
         return Ingredient.all_objects.none()
@@ -386,7 +387,7 @@ def scoped_ingredients(filters):
         account_id=filters["account_id"], deleted_at__isnull=True
     )
     if restaurant_id := filters.get("restaurant_id"):
-        queryset = queryset.filter(Q(restaurant_id=restaurant_id) | Q(restaurant__isnull=True))
+        queryset = queryset.filter(q_do_vinculo(restaurant_id))
     if branch_id := filters.get("branch_id"):
         queryset = queryset.filter(Q(branch_id=branch_id) | Q(branch__isnull=True))
     return queryset
