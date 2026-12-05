@@ -15,16 +15,21 @@ from django.utils import timezone
 
 from apps.menu.models import Product
 from apps.poscontrole import catalogo_corpo as corpo
+from apps.poscontrole.catalogo_casar import casar_com_a_pos
 from apps.poscontrole.cliente import PRODUTOS_POR_ENVIO, Cliente, PosControleErro
 from apps.poscontrole.models import Integracao, Vinculo
 
 
-def enviar_catalogo(integracao, *, cliente=None, forcar=False):
-    """Devolve `{"grupos": n, "produtos": n, "sem_mudanca": n}`."""
+def enviar_catalogo(integracao, *, cliente=None, forcar=False, sincronizar=False):
+    """Devolve `{"grupos": n, "produtos": n, "sem_mudanca": n, "ja_existiam": n}`.
+
+    `sincronizar` é o botão "Sincronizar produtos": casa antes com o que já
+    existe na POS (`catalogo_casar`) e manda tudo, mudado ou não.
+    """
     try:
         with transaction.atomic():
             travada = Integracao.all_objects.select_for_update().get(pk=integracao.pk)
-            resumo = _enviar(travada, cliente or Cliente(travada), forcar)
+            resumo = _enviar(travada, cliente or Cliente(travada), forcar or sincronizar, sincronizar)
             travada.ultimo_envio_em, travada.ultimo_erro = timezone.now(), ""
             travada.save(update_fields=["ultimo_envio_em", "ultimo_erro", "updated_at"])
             return resumo
@@ -44,7 +49,7 @@ def _produtos(integracao):
     )
 
 
-def _enviar(integracao, cliente, forcar):
+def _enviar(integracao, cliente, forcar, sincronizar=False):
     from apps.core.tenant import tenant_context
     from apps.promotions.pricing import primar
 
@@ -54,6 +59,8 @@ def _enviar(integracao, cliente, forcar):
         primar(produtos, restaurant_id=integracao.restaurant_id)
         vinculos = {(v.tipo, v.local_id): v for v in Vinculo.objects.filter(integracao=integracao)}
         categorias = {p.category_id: p.category for p in produtos if p.category_id}
+        ja_existiam = (casar_com_a_pos(cliente, integracao, vinculos, produtos, categorias.values())
+                       if sincronizar else 0)
         grupos = _rodada(
             cliente, integracao, vinculos, Vinculo.TIPO_GRUPO, categorias.values(),
             lambda cat, ext: corpo.corpo_do_grupo(integracao, cat, ext),
@@ -67,7 +74,7 @@ def _enviar(integracao, cliente, forcar):
         enviados = _rodada(
             cliente, integracao, vinculos, Vinculo.TIPO_PRODUTO, produtos, do_produto,
             "/products", ("Product", "InternalCode", "ProductID"), lambda p: p.internal_code, forcar)
-    return {"grupos": grupos, "produtos": enviados,
+    return {"grupos": grupos, "produtos": enviados, "ja_existiam": ja_existiam,
             "sem_mudanca": len(produtos) + len(categorias) - grupos - enviados}
 
 

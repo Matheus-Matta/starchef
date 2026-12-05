@@ -34,6 +34,16 @@ const SECAO_ACESSO = "Acesso à POS Controle";
 const SECAO_ENVIO = "Produtos enviados";
 const SECAO_VENDAS = "Vendas recebidas";
 
+/** Com usuário, senha e chave a POS aceita a conexão: o botão já pode aparecer. */
+export function integracaoConfigurada(row) {
+  return Boolean(row?.usuario && row?.senha_configurada && row?.chave_configurada);
+}
+
+export function resumirSincronizacao(data) {
+  const existentes = data?.ja_existiam ? ` ${data.ja_existiam} já existia(m) na POS e foi(ram) atualizado(s).` : "";
+  return `${data?.produtos ?? 0} produto(s) e ${data?.grupos ?? 0} grupo(s) enviados.${existentes}`;
+}
+
 export const posControleIntegracao = {
   name: "integracao-poscontrole",
   title: "Integração POS Controle",
@@ -41,6 +51,22 @@ export const posControleIntegracao = {
   globalScope: true,
   pro: {
     rowActions: [
+      {
+        key: "sincronizar-produtos",
+        label: "Sincronizar produtos",
+        icon: "pi pi-sync",
+        // Botão na própria linha, não escondido no menu "...".
+        inline: true,
+        type: "post-detail",
+        action: "sincronizar-produtos",
+        visible: integracaoConfigurada,
+        confirmMessage:
+          "Enviar todos os produtos deste restaurante à POS Controle? O que já existe lá (mesmo código interno ou código de barras) é atualizado; o que não existe é criado.",
+        confirmAcceptLabel: "Sincronizar",
+        successSummary: () => "Produtos sincronizados",
+        successDetail: resumirSincronizacao,
+        errorSummary: "Não foi possível sincronizar os produtos",
+      },
       {
         key: "testar",
         label: "Testar conexão",

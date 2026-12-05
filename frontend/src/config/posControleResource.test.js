@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import { resources } from "./resources";
-import { resumirTabela, resumirTabelas } from "./posControleResource";
+import {
+  integracaoConfigurada,
+  posControleIntegracao,
+  resumirSincronizacao,
+  resumirTabela,
+  resumirTabelas,
+} from "./posControleResource";
 
 describe("integração POS Controle", () => {
   it("resume a tabela de códigos da POS no formato id=nome", () => {
@@ -24,5 +30,27 @@ describe("integração POS Controle", () => {
     const reprocessar = vendas.pro.rowActions.find((a) => a.key === "reprocessar");
     expect(reprocessar.visible({ situacao: "erro" })).toBe(true);
     expect(reprocessar.visible({ situacao: "importada" })).toBe(false);
+  });
+});
+
+describe("botão Sincronizar produtos", () => {
+  const botao = posControleIntegracao.pro.rowActions.find((acao) => acao.key === "sincronizar-produtos");
+
+  it("fica na linha e chama a ação do backend", () => {
+    expect(botao.inline).toBe(true);
+    expect(botao.action).toBe("sincronizar-produtos");
+  });
+
+  it("só aparece com usuário, senha e chave preenchidos", () => {
+    const completa = { usuario: "loja1", senha_configurada: true, chave_configurada: true };
+    expect(integracaoConfigurada(completa)).toBe(true);
+    expect(integracaoConfigurada({ ...completa, senha_configurada: false })).toBe(false);
+    expect(integracaoConfigurada({ ...completa, usuario: "" })).toBe(false);
+    expect(botao.visible).toBe(integracaoConfigurada);
+  });
+
+  it("conta o que foi atualizado por já existir na POS", () => {
+    expect(resumirSincronizacao({ produtos: 3, grupos: 1, ja_existiam: 2 })).toContain("2 já existia");
+    expect(resumirSincronizacao({ produtos: 3, grupos: 1, ja_existiam: 0 })).not.toContain("já existia");
   });
 });

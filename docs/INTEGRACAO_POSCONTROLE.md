@@ -77,8 +77,9 @@ Menu **Gestão → POS Controle** (só o administrador da conta vê):
      Para cartão, `"cartao"` é `credit` ou `debit`. Sem ele, o nome da forma
      decide: se tiver "déb", é débito; senão, crédito.
 4. Marque **Integração ativa** e salve.
-5. Clique em **Enviar produtos agora**. Depois disso o envio é automático a
-   cada 15 minutos, e só vai o que mudou.
+5. Clique no botão **Sincronizar produtos** (ícone de setas, na própria linha
+   da integração; ele só aparece com usuário, senha e chave preenchidos).
+   Depois disso o envio é automático a cada 15 minutos, e só vai o que mudou.
 6. Se a POS Controle for chamar o webhook, passe a ela o **Endereço do
    webhook** que aparece na lista.
 
@@ -148,6 +149,19 @@ guarda o hash do último corpo enviado: produto que não mudou não vai de novo.
   pública não traz os corpos. Se o cliente usar o cardápio da POS, estes
   endpoints são o próximo passo.
 
+**Sincronizar não duplica o que já existe na POS.** A POS decide entre criar e
+atualizar pelo `ProductID`. Antes de enviar, o botão lê `GET /products` e
+`GET /productgroups` e liga ao StarChef o que já está lá: produto pelo código
+interno e, se não achar, pelo código de barras; grupo pelo nome
+(`catalogo_casar.py`). Exemplo: o "Refrigerante" código `REF1` foi cadastrado à
+mão na POS com o id `999`; o botão guarda `999` e o envia atualizado, em vez de
+criar outro. Depois disso manda tudo, mudado ou não. Duas travas:
+
+* um produto da POS só se liga a UM do StarChef: dois apontando para o mesmo id
+  se sobrescreveriam na POS a cada envio;
+* um id já guardado nunca é trocado nem apagado: se a listagem da POS vier
+  incompleta, apagar ids faria a sincronização duplicar o catálogo inteiro.
+
 ---
 
 ## 5. Onde está cada coisa
@@ -157,6 +171,7 @@ guarda o hash do último corpo enviado: produto que não mudou não vai de novo.
 | `models.py`                           | `Integracao`, `Vinculo`, `VendaRecebida`  |
 | `cliente.py`                          | HTTP, token, chave da assinatura          |
 | `catalogo_corpo.py` / `catalogo.py`   | produto → formato da POS; envio em lotes  |
+| `catalogo_casar.py`                   | "Sincronizar": casa com o que já há na POS |
 | `venda_formato.py`                    | leitura do formato da venda               |
 | `venda_pedido.py`                     | venda → corpo da venda inteira, UUIDs     |
 | `venda_recebida.py`                   | importar, registrar erro, reprocessar     |

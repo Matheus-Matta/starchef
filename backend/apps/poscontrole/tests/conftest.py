@@ -83,10 +83,15 @@ def venda_pos(sale_id="V1", itens=None, pagamentos=None, **extra):
 class ClienteFalso:
     """No lugar da POS Controle: guarda o que recebeu e devolve com ids."""
 
-    def __init__(self, vendas=None):
+    def __init__(self, vendas=None, existentes=None):
         self.envios = []
         self._vendas = vendas or []
         self.periodos = []
+        # `{"/products": [...], "/productgroups": [...]}`: o que já está na POS.
+        self._existentes = existentes or {}
+
+    def listar(self, caminho, **params):
+        return self._existentes.get(caminho, [])
 
     def enviar(self, caminho, corpo):
         self.envios.append((caminho, corpo))

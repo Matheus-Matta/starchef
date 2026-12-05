@@ -50,6 +50,18 @@ class IntegracaoViewSet(BaseTenantViewSet):
             return _falha_na_pos(falha)
         return Response(resumo)
 
+    @action(detail=True, methods=["post"], url_path="sincronizar-produtos")
+    def sincronizar_produtos(self, request, pk=None):
+        """Cria na POS o que falta e atualiza o que já existe lá (casado pelo código)."""
+        integracao = self.get_object()
+        if not (integracao.usuario and integracao.senha and integracao.chave_da_assinatura):
+            return Response({"detail": "Preencha usuário, senha e chave da assinatura antes de sincronizar."},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            return Response(enviar_catalogo(integracao, sincronizar=True))
+        except PosControleErro as falha:
+            return _falha_na_pos(falha)
+
     @action(detail=True, methods=["post"], url_path="buscar-vendas")
     def buscar_vendas(self, request, pk=None):
         try:

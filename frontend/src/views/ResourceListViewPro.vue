@@ -500,6 +500,17 @@
                   <i class="pi pi-history" />
                 </button>
               </template>
+              <button
+                v-for="rowAction in inlineRowActions(data)"
+                :key="rowAction.key"
+                class="rpro__row-btn rpro__row-btn--info"
+                type="button"
+                :title="rowAction.label"
+                :aria-label="rowAction.label"
+                @click.stop="runRowAction(rowAction, data)"
+              >
+                <i :class="rowAction.icon" />
+              </button>
               <button class="rpro__row-btn" type="button" aria-label="Ações" aria-haspopup="true" @click.stop="openRowMenu($event, data)">
                 <i class="pi pi-ellipsis-h" />
               </button>
@@ -5044,6 +5055,13 @@ const codesData = ref(null);
 const codesTitle = ref("");
 
 // ── Diálogo "Versões" (histórico + restaurar) ──────────────────────────
+// `rowActions` com `inline: true` viram botão na linha, além do item no menu.
+function inlineRowActions(row) {
+  return (proCfg.value.rowActions || []).filter((rowAction) => rowAction.inline
+    && auth.hasModule(rowAction.module) && auth.hasPermission(rowAction.permission)
+    && (!rowAction.visible || rowAction.visible(row)));
+}
+
 // Genérico: qualquer recurso pode declarar `rowActions: [{ type: "versions" }]`
 // desde que a API exponha `{endpoint}{id}/versions/` (GET, lista) e
 // `{endpoint}{id}/versions/{versionId}/restore/` (POST) — hoje só as páginas
