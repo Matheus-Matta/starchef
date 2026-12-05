@@ -54,6 +54,9 @@ Para assuntos técnicos mais amplos, use também a documentação específica:
 - `docs/FISCAL_IBS_CBS.md`: IBS e CBS da reforma tributária — a regra no
   perfil fiscal, a alíquota por ano (`ibs_cbs.ALIQUOTAS`, que precisa do ano
   seguinte cadastrado todo dezembro), o flag por loja e o INI da ACBrLib.
+- `docs/INTEGRACAO_POSCONTROLE.md`: a POS Controle (`apps/poscontrole/`) —
+  envio de produtos, vendas por webhook e por busca, o recebimento sem gaveta
+  e sem segunda NFC-e, e o que ainda falta (cancelamento).
 
 ## Regra da sincronização
 

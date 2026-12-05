@@ -1,0 +1,166 @@
+# Integração POS Controle
+
+Escrito para: quem vai configurar a integração numa loja e quem vai mexer no
+código dela (`backend/apps/poscontrole/`).
+
+A POS Controle é um sistema de maquininhas/terminais de venda. A integração
+faz duas coisas:
+
+1. **Envia os produtos** do restaurante para a POS (nome, preço, código, dados
+   fiscais), para a maquininha vender o mesmo cardápio do StarChef.
+2. **Recebe as vendas** feitas na POS e cria aqui um pedido já pago, com os
+   itens e os recebimentos. O estoque baixa, a cozinha recebe e os relatórios
+   contam a venda, como se ela tivesse passado pelo PDV.
+
+---
+
+## 1. O que a API da POS Controle oferece (e o que não oferece)
+
+Documentação: <https://poscontrole.developer.azure-api.net/> (API "V2 - POS
+CONTROLE", base `https://api.poscontrole.com.br/v2`).
+
+| Para                    | Endpoint                         | Observação                              |
+| ----------------------- | -------------------------------- | --------------------------------------- |
+| Entrar                  | `POST /auth/token`               | formulário `username` + `password` → `[{"jwt": "..."}]` |
+| Enviar produtos         | `POST /products`                 | **no máximo 20 por chamada**            |
+| Enviar grupos           | `POST /productgroups`            | "adiciona/atualiza"                     |
+| Ler vendas              | `GET /sales?datetimeini=&datetimeend=` | data no formato `2026-12-05T10:00:00` |
+| Tabelas de códigos      | `/statustypes`, `/producttypes`, `/unittypes`, `/paymenttypes` | variam por cliente |
+
+Toda chamada leva **dois** cabeçalhos:
+
+- `Ocp-Apim-Subscription-Key`: a chave da assinatura do portal de API;
+- `Authorization: Bearer <jwt>`: o token da **loja**, que diz de qual loja são os dados.
+
+**A POS Controle não documenta webhook.** Ela não tem endpoint para cadastrar
+uma URL nossa. Por isso a integração recebe vendas de dois jeitos, e os dois
+caem no mesmo importador:
+
+- **Webhook** (`POST /api/v1/integrations/poscontrole/webhook/<token>/`): é o
+  endereço que passamos à POS Controle para ela nos chamar. Combine com o
+  suporte dela. O formato aceito é o mesmo do `GET /sales`.
+- **Busca a cada 2 minutos** (`GET /sales`): funciona sem combinar nada com a
+  POS. Ela relê sempre os últimos 15 minutos, e a venda já importada é
+  reconhecida pelo `SaleID` e não entra de novo.
+
+Exemplo do que o webhook aceita (uma venda, ou uma lista delas):
+
+```json
+[{"Sale": {
+  "SaleID": "V123", "DatetimeSale": "2026-12-05T12:00:00",
+  "accesskey": "3526...1234",
+  "SaleItems": [{"ProductID": "88", "InternalCode": "XB1", "Quantity": "1", "PriceAmount": "25.00"}],
+  "SalePaymentType": [{"PaymentTypeID": "1", "Name": "Dinheiro", "PaidAmount": "25.00"}]
+}}]
+```
+
+A resposta é 200 com o resultado de cada venda:
+`{"vendas": [{"SaleID": "V123", "situacao": "importada", "erro": "", "pedido": "<uuid>"}]}`.
+Token errado ou integração desligada recebem 404. Venda sem `SaleID` ou corpo
+malformado recebe 400, e nesse caso **nada** do lote é gravado.
+
+---
+
+## 2. Como configurar (passo a passo)
+
+Menu **Gestão → POS Controle** (só o administrador da conta vê):
+
+1. **Novo**: escolha o restaurante e preencha o usuário, a senha e a chave da
+   assinatura. Salve, ainda sem ativar.
+2. Na linha da integração, clique em **Testar conexão**. O aviso mostra os
+   códigos da sua loja, por exemplo `Status: 1=Ativo, 2=Inativo · Unidades: 1=UN, 2=KG · Formas de pagamento: 1=Dinheiro, 3=Cartão`.
+3. Volte ao cadastro e preencha:
+   - `StatusID` ativo e inativo, e `ProductTypeID`;
+   - **Unidades**: `{"UN": "1", "KG": "2"}`;
+   - **Formas de pagamento**: o código da POS apontando para a forma do
+     StarChef, por exemplo `{"1": {"forma": "<id da forma Dinheiro>"}, "3": {"forma": "<id do Cartão>", "cartao": "credit"}}`.
+     Para cartão, `"cartao"` é `credit` ou `debit`. Sem ele, o nome da forma
+     decide: se tiver "déb", é débito; senão, crédito.
+4. Marque **Integração ativa** e salve.
+5. Clique em **Enviar produtos agora**. Depois disso o envio é automático a
+   cada 15 minutos, e só vai o que mudou.
+6. Se a POS Controle for chamar o webhook, passe a ela o **Endereço do
+   webhook** que aparece na lista.
+
+As vendas aparecem em **Gestão → Vendas da POS Controle**.
+
+---
+
+## 3. Regras que importam (e o porquê)
+
+**Roda na nuvem.** A nuvem tem endereço público para o webhook. Os três
+modelos (`Integracao`, `Vinculo`, `VendaRecebida`) estão em
+`synchronization/decisions.py` e **não sincronizam**: configurar a mesma
+integração também na loja faria buscar e importar as vendas duas vezes. O
+pedido gerado sincroniza normalmente para a loja.
+
+**Uma venda dá sempre o mesmo pedido.** Os UUIDs do pedido, dos itens e dos
+recebimentos são calculados a partir de `restaurante + SaleID`
+(`venda_pedido.py`). Além disso, a linha única `(integração, SaleID)` em
+`VendaRecebida` trava o webhook e a busca quando chegam juntos.
+
+**Sem gaveta.** O dinheiro foi recebido na maquininha da POS, não numa gaveta
+do StarChef. O recebimento entra com `sem_gaveta=True`
+(`payments/services.py::register_payment`), e isso tem dois efeitos:
+
+- ele não soma ao caixa aberto de ninguém;
+- ele não é recusado por "é necessário ter um caixa aberto".
+
+**Sem segunda nota.** A POS Controle já emitiu a NFC-e. O pedido nasce com
+`nota_no_terminal` (`fiscal_by_terminal=True`), e a chave de acesso dela fica
+em `metafields.nfce_chave`.
+
+**O total tem de bater.** A soma dos `PaidAmount` vai como `expected_total`.
+Se o StarChef calcular outro total para os mesmos itens (preço diferente),
+a venda **não entra** e fica com erro, por exemplo: "A POS Controle cobrou
+R$ 30,00 e o StarChef calcula R$ 25,00…". Entrar com o total daqui criaria um
+recebimento diferente do que o cliente pagou.
+
+**Venda que não entra não some.** Ela fica em "Vendas da POS Controle" com o
+motivo. Os motivos possíveis são produto sem correspondência, forma de
+pagamento fora do mapa, preço divergente ou falta de operador. Corrija o
+cadastro e clique em **Reprocessar**.
+
+**Como o produto é reconhecido na venda:**
+
+1. primeiro pelo id que a POS deu quando nós o enviamos (`Vinculo`);
+2. senão, pelo `InternalCode` igual ao código interno do produto no restaurante.
+
+**Envio de produtos:** o grupo vai antes do produto, porque o produto aponta
+para o id do grupo. Só vai o que é vendável; insumo, equipamento e embalagem
+ficam de fora. O preço enviado é o `current_price`, ou seja, o que o cliente
+paga, com a promoção vigente incluída (`docs/PROMOCOES_E_CUPONS.md`). Um
+produto apagado aqui vai uma última vez, com o status inativo. Cada registro
+guarda o hash do último corpo enviado: produto que não mudou não vai de novo.
+
+---
+
+## 4. O que ainda falta
+
+- **Cancelamento:** venda cancelada na POS (`GET /canceledSales`) ainda **não**
+  estorna o pedido aqui. Por enquanto o estorno é manual.
+- **Webhook:** o formato e a autenticação precisam ser combinados com a POS
+  Controle. O que está aqui é o contrato que nós oferecemos.
+- **Códigos das tabelas:** os padrões (`StatusID` 1/2, `ProductTypeID` 1) são
+  palpites. Confira com o "Testar conexão" de cada loja.
+- **Imagem do produto:** não é enviada (`ImageBase64` vai vazio).
+- **API V3** (`/pedidos/*`, `/poscardapio/*`, `/prtcontrol/*`): a documentação
+  pública não traz os corpos. Se o cliente usar o cardápio da POS, estes
+  endpoints são o próximo passo.
+
+---
+
+## 5. Onde está cada coisa
+
+| Arquivo (`backend/apps/poscontrole/`) | Assunto                                   |
+| ------------------------------------- | ----------------------------------------- |
+| `models.py`                           | `Integracao`, `Vinculo`, `VendaRecebida`  |
+| `cliente.py`                          | HTTP, token, chave da assinatura          |
+| `catalogo_corpo.py` / `catalogo.py`   | produto → formato da POS; envio em lotes  |
+| `venda_formato.py`                    | leitura do formato da venda               |
+| `venda_pedido.py`                     | venda → corpo da venda inteira, UUIDs     |
+| `venda_recebida.py`                   | importar, registrar erro, reprocessar     |
+| `busca.py` / `tasks.py`               | busca periódica e agendamentos            |
+| `views.py`                            | cadastro, vendas, webhook                 |
+
+Frontend: `frontend/src/config/posControleResource.js`.

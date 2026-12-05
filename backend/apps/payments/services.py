@@ -526,7 +526,11 @@ def register_payment(
     installation_id="",
     payment_id=None,
     client_updated_at=None,
+    sem_gaveta=False,
 ):
+    # `sem_gaveta`: a venda foi cobrada FORA do StarChef (POS Controle). O
+    # dinheiro não entrou em gaveta nenhuma daqui: nem caixa aberto, nem
+    # exigência de caixa aberto.
     with tenant_context(order.account):
         # PostgreSQL rejeita FOR UPDATE quando o JOIN inclui o lado nullable.
         # O `of` mantém o eager loading, mas restringe o lock ao pedido.
@@ -589,7 +593,9 @@ def register_payment(
             # Clientes antigos podem mandar a chave vazia para todos os meios.
             # Para PIX/dinheiro/voucher ela nao pertence ao registro fiscal.
             card_subtype = ""
-        if cash_register_id:
+        if sem_gaveta:
+            cash_register = None
+        elif cash_register_id:
             cash_register = (
                 CashRegister.objects.select_related("opened_by", "opened_terminal", "cash_station")
                 .filter(
@@ -610,7 +616,7 @@ def register_payment(
             assert_session_owner(cash_register, user=user, terminal=terminal, installation_id=installation_id)
         else:
             cash_register = get_open_cash_register(order.restaurant, user=user)
-        if order.restaurant.require_open_cash_register and not cash_register:
+        if order.restaurant.require_open_cash_register and not cash_register and not sem_gaveta:
             raise ValidationError("É necessário ter um caixa aberto para receber o pagamento.")
 
         # Valor do recebimento vindo do corpo: "vinte reais" estourava

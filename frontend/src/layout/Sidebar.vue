@@ -362,6 +362,8 @@ const groups = computed(() =>
         canSeeAllRestaurants.value ? { id: "terminais", label: "Terminais do PDV", icon: "monitor" } : null,
         canSeeAllRestaurants.value ? { id: "impressoras", label: "Impressoras", icon: "zap" } : null,
         canSeeAllRestaurants.value ? { id: "balancas", label: "Balanças", icon: "scale" } : null,
+        canSeeAllRestaurants.value ? { id: "integracao-poscontrole", label: "POS Controle", icon: "credit-card" } : null,
+        canManage.value ? { id: "vendas-poscontrole", label: "Vendas da POS Controle", icon: "download" } : null,
       ].filter(Boolean),
     },
   ]
