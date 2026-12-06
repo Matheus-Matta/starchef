@@ -94,6 +94,9 @@ class Order(TenantModel):
         related_name="orders",
         on_delete=models.SET_NULL,
     )
+    # Pessoas sentadas na mesa (pedido de mesa): o salão vê as cadeiras ocupadas
+    # e quantas sobram, sem contar de cabeça. Zero: não informado.
+    guests = models.PositiveSmallIntegerField(default=0)
     command = models.ForeignKey(
         "restaurants.Command",
         null=True,

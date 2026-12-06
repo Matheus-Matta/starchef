@@ -259,6 +259,7 @@ class TableSerializer(TenantModelSerializer):
     code = serializers.CharField(required=False, allow_blank=True, max_length=40, default="")
     active_commands = CommandSerializer(many=True, read_only=True)
     status = serializers.SerializerMethodField()
+    current_order = serializers.SerializerMethodField()
 
     class Meta:
         model = Table
@@ -269,9 +270,19 @@ class TableSerializer(TenantModelSerializer):
     def get_status(self, obj):
         commands = getattr(obj, "_prefetched_objects_cache", {}).get("active_commands")
         occupied = bool(commands) if commands is not None else obj.active_commands.exists()
-        if occupied:
+        # Ocupada por comanda OU por pedido de mesa (a conta da mesa, sem comanda).
+        if occupied or (obj.status == Table.STATUS_OCCUPIED and obj.current_order_id):
             return Table.STATUS_OCCUPIED
         return Table.STATUS_FREE if obj.status == Table.STATUS_OCCUPIED else obj.status
+
+    def get_current_order(self, obj):
+        """O pedido de mesa aberto (sem comanda), resumido: pessoas sentadas e quanto já consumiram."""
+        from apps.orders.models import Order
+
+        if not obj.current_order_id or obj.status != Table.STATUS_OCCUPIED:
+            return None
+        o = Order.all_objects.filter(pk=obj.current_order_id, account_id=obj.account_id).values("id", "guests", "total", "sequence").first()
+        return o and {**o, "id": str(o["id"]), "total": str(o["total"])}
 
 
 class CommandMovementLogSerializer(TenantModelSerializer):

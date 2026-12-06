@@ -30,10 +30,11 @@ from apps.orders.venda_inteira_itens import lancar_itens
 from apps.synchronization.services import outbox_lote
 from apps.core.tenant import tenant_context
 from apps.orders.conflitos import ConflitoComDestino
+from apps.orders import pedido_de_mesa
 from apps.orders.models import Order, OrderItem
 from apps.orders.venda_inteira_partes import conferir_total, receber
 
-TIPOS = {Order.TYPE_COUNTER, Order.TYPE_COMMAND, Order.TYPE_DELIVERY, Order.TYPE_TAKEAWAY}
+TIPOS = {Order.TYPE_COUNTER, Order.TYPE_COMMAND, Order.TYPE_DELIVERY, Order.TYPE_TAKEAWAY, Order.TYPE_TABLE}
 
 
 class VendaEmConflito(Exception):
@@ -103,13 +104,13 @@ def _pedido(restaurant, user, order_id, dados):
     if existente is not None:
         if existente.restaurant_id != restaurant.pk or existente.deleted_at is not None:
             raise VendaEmConflito("Este pedido não pode mais ser alterado: atualize a tela.")
-        return existente, False
-    tipo = dados.get("order_type") or Order.TYPE_COUNTER
-    if dados.get("commands"):
-        tipo = Order.TYPE_COMMAND
+        return pedido_de_mesa.pessoas(existente, dados), False
+    tipo = Order.TYPE_COMMAND if dados.get("commands") else (dados.get("order_type") or Order.TYPE_COUNTER)
     if tipo not in TIPOS:
         raise ValidationError("Tipo de pedido inválido.")
     extras = {"customer_id": dados["customer"]} if dados.get("customer") else {}
+    if tipo == Order.TYPE_TABLE:
+        return pedido_de_mesa.abrir(restaurant, user, order_id, dados, extras, VendaEmConflito), True
     return create_order(restaurant=restaurant, order_type=tipo, user=user, id=order_id,
                         metafields=dados.get("metafields"), **extras), True
 

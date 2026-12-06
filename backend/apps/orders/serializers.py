@@ -243,7 +243,7 @@ class OrderSerializer(TenantModelSerializer):
     def validate_order_type(self, value):
         if value == Order.TYPE_TABLE:
             raise serializers.ValidationError(
-                "Pedidos de salão devem ser abertos por uma comanda e depois vinculados à mesa."
+                "O pedido de mesa sem comanda é aberto pelo PDV. Aqui, abra uma comanda e vincule à mesa."
             )
         return value
 

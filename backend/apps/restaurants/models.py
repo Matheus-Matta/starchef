@@ -113,6 +113,10 @@ class Restaurant(TenantBaseModel):
     # O cancelamento continua registrado com quem fez e o motivo. Desligado por
     # padrão: ligar é decisão da loja, não do deploy.
     cancel_without_password = models.BooleanField(default=False)
+    # Tela de venda do StarChef Desktop: "restaurant" (grade de produtos em cartões, setas e Espaço) ou
+    # "market" (frente de caixa de mercado: leitor e lista de itens). Só muda o desenho da tela.
+    PDV_LAYOUT_CHOICES = [("restaurant", "Restaurante"), ("market", "Mercado")]
+    pdv_layout = models.CharField(max_length=20, choices=PDV_LAYOUT_CHOICES, default="restaurant")
     # O CÓDIGO DE QUEM LANÇOU, num aparelho compartilhado.
     #
     # Ligado, o app do garçom pede um código antes de criar pedido ou lançar item,

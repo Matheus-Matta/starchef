@@ -449,6 +449,34 @@ class CommandViewSet(ResumoDosItensMixin, ScannableCodesMixin, BaseTenantViewSet
             return Response({"detail": " ".join(detalhe)}, status=400)
         return Response(status=204)
 
+    @action(
+        detail=True,
+        methods=["patch"],
+        url_path=r"items/(?P<item_pk>[^/.]+)/note",
+    )
+    def item_note(self, request, pk=None, item_pk=None):
+        """Troca a observação de uma anotação que ainda não foi para a cozinha.
+
+        O PDV lança o item direto, sem perguntar nada; a observação ("sem
+        cebola") vem depois, editando a linha. Depois de enviada, a cozinha já
+        tem o papel: mudar aqui seria uma observação que ninguém lê.
+        """
+        from apps.orders.models import CommandItem
+
+        command = self.get_object()
+        item = CommandItem.objects.filter(pk=item_pk, command=command).first()
+        if item is None:
+            return Response({"detail": "Item não encontrado nesta comanda."}, status=404)
+        if item.command_status != CommandItem.STATUS_PENDENTE or item.status != CommandItem.STATUS_PENDING:
+            return Response(
+                {"detail": "Este item já foi para a cozinha: a observação não muda mais."},
+                status=400,
+            )
+        note = str(request.data.get("customer_note") or "").strip()[:500]
+        item.customer_note = note
+        item.save(update_fields=["customer_note", "updated_at"])
+        return Response({"id": str(item.pk), "customer_note": note})
+
     @action(detail=True, methods=["post"], url_path="receipt")
     def receipt(self, request, pk=None):
         """Imprime a conferência DESTA comanda.
