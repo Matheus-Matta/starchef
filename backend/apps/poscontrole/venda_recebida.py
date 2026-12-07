@@ -8,7 +8,16 @@ preço diferente) não some: aparece na lista com o motivo e o botão
 O pedido nasce pela venda inteira, com tudo o que uma venda do PDV tem (itens,
 recebimentos, baixa de estoque, cozinha), mas sem gaveta e sem NFC-e: a
 POS Controle cobrou e emitiu.
+
+O dinheiro que entrou é o que a POS diz. Se ela cobrou diferente do que o
+StarChef calcula para os mesmos itens, a diferença entra como desconto (cobrou
+menos: desconto dado lá, ou preço que subiu aqui depois da venda) ou como taxa
+de serviço (cobrou mais: os 10% do garçom), e fica em `VendaRecebida.ajuste`.
+Antes a venda parava com erro e nenhum "Reprocessar" resolvia: o StarChef
+calculava o mesmo total de novo, para sempre.
 """
+from decimal import Decimal
+
 from django.db import transaction
 
 from apps.poscontrole.models import VendaRecebida
@@ -31,7 +40,10 @@ def importar(integracao, venda, origem):
             integracao=integracao, venda_id=venda_id,
             defaults={"account_id": integracao.account_id, "restaurant_id": integracao.restaurant_id,
                       "situacao": VendaRecebida.SITUACAO_ERRO, "origem": origem, "dados": venda})
-        if registro.situacao == VendaRecebida.SITUACAO_IMPORTADA:
+        # Já importada, ou cancelada na POS: nada a fazer. A com erro tenta de
+        # novo, com o que chegou agora.
+        registro.tentada_agora = registro.situacao == VendaRecebida.SITUACAO_ERRO
+        if not registro.tentada_agora:
             return registro
         registro.dados, registro.origem = venda, origem
         _tentar(integracao, registro)
@@ -42,7 +54,7 @@ def reprocessar(registro):
     """O botão da lista: a mesma venda guardada, depois de corrigir o cadastro."""
     with transaction.atomic():
         registro = VendaRecebida.all_objects.select_for_update().select_related("integracao").get(pk=registro.pk)
-        if registro.situacao != VendaRecebida.SITUACAO_IMPORTADA:
+        if registro.situacao == VendaRecebida.SITUACAO_ERRO:
             registro.origem = VendaRecebida.ORIGEM_REPROCESSO
             _tentar(registro.integracao, registro)
         return registro
@@ -60,7 +72,7 @@ def _tentar(integracao, registro):
         if integracao.operador_id is None:
             raise VendaInvalida("Escolha o operador da integração: é quem assina os pedidos importados.")
         with transaction.atomic():
-            pedido = _gravar(integracao, registro)
+            pedido, registro.ajuste = _gravar(integracao, registro)
     except (ValidationError, VendaEmConflito) as falha:
         registro.situacao, registro.pedido, registro.erro = VendaRecebida.SITUACAO_ERRO, None, _motivo(falha)
     else:
@@ -69,18 +81,36 @@ def _tentar(integracao, registro):
 
 
 def _gravar(integracao, registro):
+    """Devolve `(pedido, ajuste)`. O "total mudou" da venda inteira é desfeito
+    pelo próprio `executar` (savepoint) e a venda vai de novo com o ajuste."""
+    from apps.orders.conflitos import ConflitoComDestino
+
+    dados = montar(integracao, registro.dados, registro.venda_id)
+    try:
+        return _executar(integracao, dados), Decimal("0.00")
+    except ConflitoComDestino as falha:
+        if falha.code_pdv != "total_mudou":
+            raise
+        ajuste = Decimal(falha.dados["expected_total"]) - Decimal(falha.dados["total"])
+        # Taxa explícita nos dois casos: sem ela, o fechamento aplicaria a
+        # taxa padrão do restaurante e o total voltaria a não bater.
+        dados["close"] = ({"discount": str(-ajuste), "service_fee_enabled": False} if ajuste < 0
+                          else {"service_fee_enabled": True, "service_fee": str(ajuste)})
+        return _executar(integracao, dados), ajuste
+
+
+def _executar(integracao, dados):
+    from apps.orders.models import Order
     from apps.orders.venda_inteira import executar
 
     return executar(
-        restaurant=integracao.restaurant, user=integracao.operador,
-        dados=montar(integracao, registro.dados, registro.venda_id),
-        responder=lambda pedido, _recebimentos, _nova: pedido, sem_gaveta=True)
+        restaurant=integracao.restaurant, user=integracao.operador, dados=dados,
+        responder=lambda pedido, _recebimentos, _nova: pedido, sem_gaveta=True,
+        # O desconto foi dado (e liberado) na POS: aqui ele só é registrado,
+        # em nome do operador que assina os pedidos da integração.
+        autorizar_desconto=lambda: (True, integracao.operador, Order.AUTHORIZATION_OWN))
 
 
 def _motivo(falha):
-    dados = getattr(falha, "dados", {})
-    if getattr(falha, "code_pdv", "") == "total_mudou":
-        return (f"A POS Controle cobrou R$ {dados.get('expected_total')} e o StarChef calcula "
-                f"R$ {dados.get('total')} para os mesmos itens: confira os preços e reprocesse.")
     mensagens = getattr(falha, "messages", None) or [str(falha)]
     return " ".join(str(m) for m in mensagens)[:2000]

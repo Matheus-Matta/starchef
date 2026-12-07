@@ -93,7 +93,11 @@ class VendaRecebida(TenantModel):
 
     SITUACAO_IMPORTADA = "importada"
     SITUACAO_ERRO = "erro"
-    SITUACOES = [(SITUACAO_IMPORTADA, "Importada"), (SITUACAO_ERRO, "Com erro")]
+    # Cancelada na POS (`/canceledSales`): o pedido, se houve, foi estornado,
+    # e a venda nunca mais é importada — nem pelo webhook, nem pelo Reprocessar.
+    SITUACAO_CANCELADA = "cancelada"
+    SITUACOES = [(SITUACAO_IMPORTADA, "Importada"), (SITUACAO_ERRO, "Com erro"),
+                 (SITUACAO_CANCELADA, "Cancelada na POS")]
     ORIGEM_WEBHOOK = "webhook"
     ORIGEM_BUSCA = "busca"
     ORIGEM_REPROCESSO = "reprocesso"
@@ -108,6 +112,9 @@ class VendaRecebida(TenantModel):
     origem = models.CharField(max_length=12, choices=ORIGENS)
     tentativas = models.PositiveIntegerField(default=0)
     total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    # O que a POS cobrou menos o que o StarChef calcula para os mesmos itens:
+    # negativo entrou como desconto, positivo como taxa de serviço.
+    ajuste = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     vendida_em = models.CharField(max_length=40, blank=True)
     dados = models.JSONField(default=dict)
 

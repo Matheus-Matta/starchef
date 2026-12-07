@@ -4,6 +4,7 @@ import { resources } from "./resources";
 import {
   integracaoConfigurada,
   posControleIntegracao,
+  posControleVendas,
   resumirSincronizacao,
   resumirTabela,
   resumirTabelas,
@@ -52,5 +53,13 @@ describe("botão Sincronizar produtos", () => {
   it("conta o que foi atualizado por já existir na POS", () => {
     expect(resumirSincronizacao({ produtos: 3, grupos: 1, ja_existiam: 2 })).toContain("2 já existia");
     expect(resumirSincronizacao({ produtos: 3, grupos: 1, ja_existiam: 0 })).not.toContain("já existia");
+  });
+});
+
+describe("vendas da POS Controle", () => {
+  it("mostram o ajuste e filtram as canceladas na POS", () => {
+    expect(posControleVendas.columns.map((c) => c.key)).toContain("ajuste");
+    const situacao = posControleVendas.pro.filterFields.find((f) => f.name === "situacao");
+    expect(situacao.options).toContainEqual({ value: "cancelada", label: "Cancelada na POS" });
   });
 });

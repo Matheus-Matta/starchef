@@ -82,16 +82,48 @@ def test_produto_desconhecido_fica_registrado_e_reprocessa_depois_do_cadastro(in
     assert registro.tentativas == 2
 
 
-def test_preco_diferente_do_starchef_para_com_o_motivo(integracao, lanche, refri):
-    """A POS cobrou 30 por um X-Burger que aqui custa 25: entrar com o total
-    daqui inventaria um recebimento diferente do que o cliente pagou."""
+def test_pos_cobrou_menos_entra_com_desconto_da_diferenca(integracao, lanche, refri):
+    """Desconto dado na POS (ou preço que subiu aqui depois da venda): antes a
+    venda parava com erro e nenhum "Reprocessar" resolvia — o StarChef
+    calculava o mesmo total de novo, para sempre."""
     venda = venda_pos(itens=[{"InternalCode": "XB1", "Quantity": "1"}],
-                      pagamentos=[{"PaymentTypeID": "1", "PaidAmount": "30.00"}])
+                      pagamentos=[{"PaymentTypeID": "1", "PaidAmount": "22.50"}])
     [registro] = _receber(integracao, [venda])
 
-    assert registro.situacao == VendaRecebida.SITUACAO_ERRO
-    assert "R$ 30.00" in registro.erro and "R$ 25.00" in registro.erro
-    assert not Order.all_objects.exists() and not Payment.all_objects.exists()
+    assert registro.situacao == VendaRecebida.SITUACAO_IMPORTADA, registro.erro
+    assert registro.ajuste == Decimal("-2.50")
+    pedido = registro.pedido
+    assert (pedido.discount, pedido.service_fee, pedido.total) == (Decimal("2.50"), Decimal("0.00"), Decimal("22.50"))
+    assert pedido.payment_status == Order.PAYMENT_PAID
+
+
+def test_pos_cobrou_mais_entra_com_taxa_de_servico_da_diferenca(integracao, lanche, refri):
+    """Os 10% do garçom cobrados na POS: o recebimento é o que o cliente pagou."""
+    venda = venda_pos(itens=[{"InternalCode": "XB1", "Quantity": "1"}],
+                      pagamentos=[{"PaymentTypeID": "1", "PaidAmount": "27.50"}])
+    [registro] = _receber(integracao, [venda])
+
+    assert registro.situacao == VendaRecebida.SITUACAO_IMPORTADA, registro.erro
+    assert registro.ajuste == Decimal("2.50")
+    pedido = registro.pedido
+    assert (pedido.discount, pedido.service_fee, pedido.total) == (Decimal("0.00"), Decimal("2.50"), Decimal("27.50"))
+
+
+def test_desconto_da_pos_entra_mesmo_com_operador_garcom(integracao, garcom, lanche):
+    """O desconto já foi dado (e liberado) na POS: o StarChef só registra.
+    Pedir aprovação aqui travava a venda com um garçom como operador."""
+    integracao.operador = garcom
+    integracao.save()
+    venda = venda_pos(itens=[{"InternalCode": "XB1", "Quantity": "1"}],
+                      pagamentos=[{"PaymentTypeID": "1", "PaidAmount": "20.00"}])
+    [registro] = _receber(integracao, [venda])
+    assert registro.situacao == VendaRecebida.SITUACAO_IMPORTADA, registro.erro
+    assert registro.pedido.discount == Decimal("5.00")
+
+
+def test_total_igual_nao_tem_ajuste(integracao, lanche, refri):
+    [registro] = _receber(integracao, [venda_pos()])
+    assert registro.ajuste == Decimal("0.00") and registro.pedido.discount == Decimal("0.00")
 
 
 def test_forma_de_pagamento_sem_mapa_nao_entra(integracao, lanche):

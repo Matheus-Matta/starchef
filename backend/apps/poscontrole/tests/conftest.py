@@ -55,6 +55,19 @@ def cartao(no_tenant, account, restaurant):
 
 
 @pytest.fixture
+def garcom(account, restaurant, branch):
+    from django.contrib.auth import get_user_model
+
+    from apps.accounts.models import UserProfile
+    from apps.accounts.role_catalog import ensure_system_roles
+
+    user = get_user_model().objects.create_user("garcom-pos", email="garcom@pos.test", password="x")
+    UserProfile.objects.create(account=account, user=user, role=ensure_system_roles(account)["waiter"],
+                               restaurant=restaurant, branch=branch)
+    return user
+
+
+@pytest.fixture
 def integracao(no_tenant, account, restaurant, manager_user, dinheiro, cartao):
     return Integracao.objects.create(
         account=account, restaurant=restaurant, usuario="loja1", senha="segredo",
@@ -89,6 +102,14 @@ class ClienteFalso:
         self.periodos = []
         # `{"/products": [...], "/productgroups": [...]}`: o que já está na POS.
         self._existentes = existentes or {}
+        self._canceladas = []
+
+    def com_canceladas(self, *vendas):
+        self._canceladas = list(vendas)
+        return self
+
+    def canceladas(self, inicio, fim):
+        return self._canceladas
 
     def listar(self, caminho, **params):
         return self._existentes.get(caminho, [])

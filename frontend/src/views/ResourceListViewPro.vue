@@ -54,6 +54,7 @@
             <i :class="primaryAction.icon || 'pi pi-plus'" /> {{ primaryAction.label }}
           </button>
           <InboundHelpButton v-if="props.endpoint === '/inbound-nfe/' && proCfg.description" class="rpro__help-action" :description="proCfg.description" />
+          <AjudaDoCadastro v-if="proCfg.ajuda" :ajuda="proCfg.ajuda" />
         </div>
       </div>
       <template v-if="props.endpoint === '/inbound-nfe/' && dfeSyncInfo">
@@ -2491,6 +2492,7 @@ import CommandBulkResetDialog from "../components/data/CommandBulkResetDialog.vu
 import ProductLabelsDialog from "../components/product/ProductLabelsDialog.vue";
 import CommandLinesDialog from "../components/data/CommandLinesDialog.vue";
 import InboundHelpButton from "../components/inbound/InboundHelpButton.vue";
+import AjudaDoCadastro from "../components/help/AjudaDoCadastro.vue";
 import ResourceAdvancedFiltersDialog from "../components/data/ResourceAdvancedFiltersDialog.vue";
 import ResourceDirectFilters from "../components/data/ResourceDirectFilters.vue";
 import { ASSET_STATUS_OPTIONS } from "../config/enums";

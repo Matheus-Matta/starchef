@@ -20,6 +20,7 @@
           <Button v-if="isOrder && ['open', 'awaiting_payment'].includes(record?.status)" label="Editar pedido" icon="pi pi-pencil" @click="editOrder" />
           <Button v-if="formFields" label="Editar" icon="pi pi-pencil" @click="startEdit" />
         </template>
+        <AjudaDoCadastro v-if="ajuda" :ajuda="ajuda" />
         <Button v-if="isProduct && record?.id && !isCreate" label="Imprimir etiqueta" severity="secondary" outlined icon="pi pi-tag" @click="productLabelsVisible = true" />
       </div>
     </header>
@@ -959,6 +960,7 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { voltarParaLista } from "../utils/voltarParaLista";
 import Button from "primevue/button";
+import AjudaDoCadastro from "../components/help/AjudaDoCadastro.vue";
 import Checkbox from "primevue/checkbox";
 import Column from "primevue/column";
 import DataTable from "primevue/datatable";
@@ -1009,6 +1011,8 @@ const props = defineProps({
   // Recurso reutilizável (categorias, adicionais, etc.): o vínculo é a lista
   // `restaurants` do próprio formulário, então não injeta o seletor único.
   sharedAcrossRestaurants: { type: Boolean, default: false },
+  // O "Como configurar" do recurso (`pro.ajuda`), o mesmo botão da lista.
+  ajuda: { type: Object, default: null },
 });
 
 const route = useRoute();

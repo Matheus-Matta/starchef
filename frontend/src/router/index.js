@@ -55,6 +55,7 @@ function buildResourceRoutes(resource) {
     // Recursos compartilhados entre restaurantes (ex.: categorias, adicionais)
     // não exibem o seletor de restaurante nem herdam um automaticamente.
     sharedAcrossRestaurants: !!resource.sharedAcrossRestaurants,
+    ajuda: resource.pro?.ajuda || null,
   };
   const module = resource.module || "base";
   // Codigo de permissao (opcional) que a API tambem exige nesse recurso — ex.:

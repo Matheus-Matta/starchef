@@ -1,20 +1,10 @@
-import uuid
-
 from django.urls import reverse
 from rest_framework import serializers
 
-from apps.payments.models import PaymentMethod
+from apps.poscontrole import formas_mapa
 from apps.poscontrole.models import Integracao, VendaRecebida
 
 SEGREDOS = ("senha", "chave_da_assinatura")
-
-
-def _uuid(valor):
-    try:
-        return str(uuid.UUID(str(valor)))
-    except ValueError as falha:
-        raise serializers.ValidationError(
-            {"formas_de_pagamento": f'"{valor}" não é o id de uma forma de pagamento.'}) from falha
 
 
 class IntegracaoSerializer(serializers.ModelSerializer):
@@ -36,6 +26,11 @@ class IntegracaoSerializer(serializers.ModelSerializer):
         read_only_fields = ["vendas_buscadas_ate", "ultimo_envio_em", "ultimo_erro", "created_at", "updated_at"]
         extra_kwargs = {campo: {"write_only": True, "required": False, "allow_blank": True,
                                 "trim_whitespace": False} for campo in SEGREDOS}
+
+    def to_representation(self, instance):
+        dados = super().to_representation(instance)
+        dados["formas_de_pagamento"] = formas_mapa.mostrar(instance.formas_de_pagamento, instance.restaurant)
+        return dados
 
     def get_operador_nome(self, obj):
         operador = obj.operador
@@ -72,12 +67,7 @@ class IntegracaoSerializer(serializers.ModelSerializer):
         restaurante = attrs.get("restaurant") or getattr(self.instance, "restaurant", None)
         formas = attrs.get("formas_de_pagamento")
         if formas and restaurante is not None:
-            ids = {_uuid(mapa.get("forma")) for mapa in formas.values()}
-            achadas = {str(pk) for pk in PaymentMethod.all_objects.filter(
-                pk__in=ids, restaurant=restaurante, deleted_at__isnull=True).values_list("pk", flat=True)}
-            if faltam := ids - achadas:
-                raise serializers.ValidationError(
-                    {"formas_de_pagamento": f"Forma(s) inexistente(s) neste restaurante: {', '.join(sorted(faltam))}."})
+            attrs["formas_de_pagamento"] = formas_mapa.resolver(formas, restaurante)
         if restaurante is not None and Integracao.all_objects.filter(
                 restaurant=restaurante, deleted_at__isnull=True).exclude(pk=getattr(self.instance, "pk", None)).exists():
             raise serializers.ValidationError({"restaurant": "Este restaurante já tem uma integração POS Controle."})
@@ -117,6 +107,6 @@ class VendaRecebidaSerializer(serializers.ModelSerializer):
         model = VendaRecebida
         fields = [
             "id", "restaurant", "venda_id", "situacao", "situacao_label", "erro", "origem", "origem_label",
-            "tentativas", "total", "vendida_em", "pedido", "pedido_numero", "created_at", "updated_at",
+            "tentativas", "total", "ajuste", "vendida_em", "pedido", "pedido_numero", "created_at", "updated_at",
         ]
         read_only_fields = fields

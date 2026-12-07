@@ -73,6 +73,10 @@ class Cliente:
         """Vendas da loja entre dois instantes (formato 2012-03-31T10:00:00)."""
         return self.listar("/sales", datetimeini=_data(inicio), datetimeend=_data(fim))
 
+    def canceladas(self, inicio, fim):
+        """Vendas canceladas no período (`/canceledSales`, mesmo formato de `/sales`)."""
+        return self.listar("/canceledSales", datetimeini=_data(inicio), datetimeend=_data(fim))
+
     def tabelas(self):
         """Os códigos que a configuração precisa: status, tipos, unidades, formas."""
         return {

@@ -63,17 +63,22 @@ malformado recebe 400, e nesse caso **nada** do lote é gravado.
 
 ## 2. Como configurar (passo a passo)
 
-Menu **Gestão → POS Controle** (só o administrador da conta vê):
+Menu **Gestão → POS Controle** (só o administrador da conta vê). O botão
+**Como configurar**, na lista e no formulário, mostra este passo a passo na
+própria tela (`frontend/src/config/posControleAjuda.js`).
 
 1. **Novo**: escolha o restaurante e preencha o usuário, a senha e a chave da
    assinatura. Salve, ainda sem ativar.
-2. Na linha da integração, clique em **Testar conexão**. O aviso mostra os
+2. No menu "…" da linha, clique em **Testar conexão**. O aviso mostra os
    códigos da sua loja, por exemplo `Status: 1=Ativo, 2=Inativo · Unidades: 1=UN, 2=KG · Formas de pagamento: 1=Dinheiro, 3=Cartão`.
 3. Volte ao cadastro e preencha:
    - `StatusID` ativo e inativo, e `ProductTypeID`;
    - **Unidades**: `{"UN": "1", "KG": "2"}`;
    - **Formas de pagamento**: o código da POS apontando para a forma do
-     StarChef, por exemplo `{"1": {"forma": "<id da forma Dinheiro>"}, "3": {"forma": "<id do Cartão>", "cartao": "credit"}}`.
+     StarChef **pelo nome**, por exemplo `{"1": "Dinheiro", "3": {"forma": "Cartao de credito", "cartao": "credit"}}`.
+     Grava-se o id (o nome pode mudar), mas o campo mostra e aceita o nome
+     (`formas_mapa.py`); nome que não existe, ou que aparece em duas formas do
+     restaurante, é recusado com a lista das formas existentes.
      Para cartão, `"cartao"` é `credit` ou `debit`. Sem ele, o nome da forma
      decide: se tiver "déb", é débito; senão, crédito.
 4. Marque **Integração ativa** e salve.
@@ -111,16 +116,40 @@ do StarChef. O recebimento entra com `sem_gaveta=True`
 `nota_no_terminal` (`fiscal_by_terminal=True`), e a chave de acesso dela fica
 em `metafields.nfce_chave`.
 
-**O total tem de bater.** A soma dos `PaidAmount` vai como `expected_total`.
-Se o StarChef calcular outro total para os mesmos itens (preço diferente),
-a venda **não entra** e fica com erro, por exemplo: "A POS Controle cobrou
-R$ 30,00 e o StarChef calcula R$ 25,00…". Entrar com o total daqui criaria um
-recebimento diferente do que o cliente pagou.
+**O dinheiro é o que a POS diz.** A soma dos `PaidAmount` vai como
+`expected_total`. Se o StarChef calcular outro total para os mesmos itens, a
+diferença entra no pedido, e fica em `VendaRecebida.ajuste` (coluna Ajuste):
+
+- **cobrou menos** → desconto. Ex.: X-Burger de R$ 25,00 aqui, R$ 22,50 na POS
+  → desconto de R$ 2,50 (ajuste `-2.50`);
+- **cobrou mais** → taxa de serviço fixa. Ex.: R$ 27,50 na POS (os 10% do
+  garçom) → taxa de R$ 2,50 (ajuste `2.50`).
+
+Antes a venda parava com erro, e nenhum "Reprocessar" resolvia: o preço que
+subiu aqui depois da venda, ou o desconto dado lá, davam o mesmo total errado a
+cada tentativa. O desconto não pede aprovação aqui: foi dado e liberado na
+POS, e entra em nome do operador da integração. A taxa vai sempre explícita
+(desligada no desconto, valor fixo no acréscimo), senão o fechamento aplicaria
+a taxa padrão do restaurante e o total voltaria a não bater (`venda_recebida.py`).
 
 **Venda que não entra não some.** Ela fica em "Vendas da POS Controle" com o
 motivo. Os motivos possíveis são produto sem correspondência, forma de
-pagamento fora do mapa, preço divergente ou falta de operador. Corrija o
+pagamento fora do mapa ou falta de operador. Corrija o
 cadastro e clique em **Reprocessar**.
+
+**Venda cancelada na POS** (`GET /canceledSales`, lido na mesma busca): se já
+foi importada, o pedido é cancelado e os recebimentos estornados pelo mesmo
+`cancel_order` do painel (sem gaveta: o estorno só marca o recebimento). Se
+ainda não foi, fica registrada como "Cancelada na POS" e nunca mais é
+importada, nem pelo webhook nem pelo Reprocessar. A busca lê as canceladas
+**antes** das vendas: a mesma rodada pode trazer a venda nas duas listas, e ela
+não pode nascer paga (baixando estoque) para morrer em seguida
+(`venda_cancelada.py`).
+
+**Venda sem `SaleID` na busca** é pulada e contada em "com erro", com o motivo
+em "Último erro" da integração. Antes ela derrubava a rodada inteira, o cursor
+não andava e a busca ficava presa nela para sempre. (No webhook ela continua
+recusando o lote com 400: ali quem enviou recebe a resposta e pode corrigir.)
 
 **Como o produto é reconhecido na venda:**
 
@@ -133,21 +162,6 @@ ficam de fora. O preço enviado é o `current_price`, ou seja, o que o cliente
 paga, com a promoção vigente incluída (`docs/PROMOCOES_E_CUPONS.md`). Um
 produto apagado aqui vai uma última vez, com o status inativo. Cada registro
 guarda o hash do último corpo enviado: produto que não mudou não vai de novo.
-
----
-
-## 4. O que ainda falta
-
-- **Cancelamento:** venda cancelada na POS (`GET /canceledSales`) ainda **não**
-  estorna o pedido aqui. Por enquanto o estorno é manual.
-- **Webhook:** o formato e a autenticação precisam ser combinados com a POS
-  Controle. O que está aqui é o contrato que nós oferecemos.
-- **Códigos das tabelas:** os padrões (`StatusID` 1/2, `ProductTypeID` 1) são
-  palpites. Confira com o "Testar conexão" de cada loja.
-- **Imagem do produto:** não é enviada (`ImageBase64` vai vazio).
-- **API V3** (`/pedidos/*`, `/poscardapio/*`, `/prtcontrol/*`): a documentação
-  pública não traz os corpos. Se o cliente usar o cardápio da POS, estes
-  endpoints são o próximo passo.
 
 **Sincronizar não duplica o que já existe na POS.** A POS decide entre criar e
 atualizar pelo `ProductID`. Antes de enviar, o botão lê `GET /products` e
@@ -164,6 +178,25 @@ criar outro. Depois disso manda tudo, mudado ou não. Duas travas:
 
 ---
 
+## 4. O que ainda falta
+
+- **Cancelamento pelo webhook:** o cancelamento chega só pela busca
+  (`/canceledSales`). O webhook recebe vendas; se a POS for avisar
+  cancelamentos na hora, o formato precisa ser combinado.
+- **`SaleStatus`:** os códigos não são publicados. Se `/sales` trouxer vendas
+  canceladas misturadas (e não só em `/canceledSales`), elas entrariam como
+  pagas: confira com a primeira loja real.
+- **Webhook:** o formato e a autenticação precisam ser combinados com a POS
+  Controle. O que está aqui é o contrato que nós oferecemos.
+- **Códigos das tabelas:** os padrões (`StatusID` 1/2, `ProductTypeID` 1) são
+  palpites. Confira com o "Testar conexão" de cada loja.
+- **Imagem do produto:** não é enviada (`ImageBase64` vai vazio).
+- **API V3** (`/pedidos/*`, `/poscardapio/*`, `/prtcontrol/*`): a documentação
+  pública não traz os corpos. Se o cliente usar o cardápio da POS, estes
+  endpoints são o próximo passo.
+
+---
+
 ## 5. Onde está cada coisa
 
 | Arquivo (`backend/apps/poscontrole/`) | Assunto                                   |
@@ -172,10 +205,15 @@ criar outro. Depois disso manda tudo, mudado ou não. Duas travas:
 | `cliente.py`                          | HTTP, token, chave da assinatura          |
 | `catalogo_corpo.py` / `catalogo.py`   | produto → formato da POS; envio em lotes  |
 | `catalogo_casar.py`                   | "Sincronizar": casa com o que já há na POS |
+| `formas_mapa.py`                      | formas de pagamento pelo nome ↔ id        |
+| `venda_cancelada.py`                  | cancelamento vindo de `/canceledSales`    |
 | `venda_formato.py`                    | leitura do formato da venda               |
 | `venda_pedido.py`                     | venda → corpo da venda inteira, UUIDs     |
 | `venda_recebida.py`                   | importar, registrar erro, reprocessar     |
 | `busca.py` / `tasks.py`               | busca periódica e agendamentos            |
 | `views.py`                            | cadastro, vendas, webhook                 |
 
-Frontend: `frontend/src/config/posControleResource.js`.
+Frontend: `frontend/src/config/posControleResource.js` (os dois cadastros),
+`posControleAjuda.js` (o texto do botão **Como configurar**) e
+`components/help/AjudaDoCadastro.vue` (o botão, genérico: qualquer recurso pode
+declarar `pro.ajuda`, que aparece na lista e no formulário).

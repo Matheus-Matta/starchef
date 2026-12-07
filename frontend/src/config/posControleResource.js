@@ -3,7 +3,9 @@
  * vendas que chegaram dela. Ver docs/INTEGRACAO_POSCONTROLE.md.
  */
 
-const SITUACAO_LABELS = { importada: "Importada", erro: "Com erro" };
+import { posControleAjuda } from "./posControleAjuda";
+
+const SITUACAO_LABELS = { importada: "Importada", erro: "Com erro", cancelada: "Cancelada na POS" };
 
 /** `[{"Qualquer": {"XxxID": "1", "Name": "Ativo"}}]` -> `1=Ativo, ...`. */
 export function resumirTabela(linhas) {
@@ -50,6 +52,7 @@ export const posControleIntegracao = {
   endpoint: "/integrations/poscontrole/",
   globalScope: true,
   pro: {
+    ajuda: posControleAjuda,
     rowActions: [
       {
         key: "sincronizar-produtos",
@@ -101,7 +104,8 @@ export const posControleIntegracao = {
         confirmMessage: "Consultar agora as vendas novas da POS Controle?",
         confirmAcceptLabel: "Buscar",
         successSummary: () => "Busca concluída",
-        successDetail: (data) => `${data.importadas} venda(s) importada(s), ${data.com_erro} com erro.`,
+        successDetail: (data) =>
+          `${data.importadas} venda(s) importada(s), ${data.com_erro} com erro, ${data.canceladas ?? 0} cancelada(s) na POS.`,
         successSeverity: (data) => (data.com_erro ? "warn" : "success"),
         errorSummary: "Não foi possível buscar as vendas",
       },
@@ -142,7 +146,7 @@ export const posControleIntegracao = {
     { name: "unidades", label: "Unidades (StarChef → UnitTypeID)", type: "json", default: { UN: "1", KG: "2" }, full: true, rows: 3, section: SECAO_ENVIO, hint: "UN para produto por unidade, KG para produto vendido por quilo." },
     { name: "buscar_vendas", label: "Buscar vendas a cada 2 minutos", type: "boolean", default: true, section: SECAO_VENDAS, hint: "Rede de segurança do webhook: a venda já importada não entra de novo." },
     { name: "enviar_para_cozinha", label: "Mandar os pedidos para a cozinha", type: "boolean", default: true, section: SECAO_VENDAS },
-    { name: "formas_de_pagamento", label: "Formas de pagamento (PaymentTypeID → forma do StarChef)", type: "json", default: {}, full: true, rows: 5, section: SECAO_VENDAS, hint: "Ex.: {\"1\": {\"forma\": \"<id da forma Dinheiro>\"}, \"3\": {\"forma\": \"<id da forma Cartão>\", \"cartao\": \"credit\"}}. Venda com forma fora deste mapa fica com erro até você incluir." },
+    { name: "formas_de_pagamento", label: "Formas de pagamento (PaymentTypeID → forma do StarChef)", type: "json", default: {}, full: true, rows: 5, section: SECAO_VENDAS, hint: "Pelo NOME da forma. Ex.: {\"1\": \"Dinheiro\", \"3\": {\"forma\": \"Cartao de credito\", \"cartao\": \"credit\"}}. Venda com forma fora deste mapa fica com erro até você incluir." },
   ],
 };
 
@@ -151,6 +155,7 @@ export const posControleVendas = {
   title: "Vendas da POS Controle",
   endpoint: "/integrations/poscontrole/vendas/",
   pro: {
+    ajuda: posControleAjuda,
     defaultOrdering: "-created_at",
     filterFields: [
       { name: "situacao", label: "Situação", compact: true, options: Object.entries(SITUACAO_LABELS).map(([value, label]) => ({ value, label })) },
@@ -176,6 +181,8 @@ export const posControleVendas = {
     { key: "situacao_label", label: "Situação" },
     { key: "pedido_numero", label: "Pedido" },
     { key: "total", label: "Total", type: "money", align: "right" },
+    // Negativo entrou como desconto, positivo como taxa de serviço.
+    { key: "ajuste", label: "Ajuste", type: "money", align: "right" },
     { key: "erro", label: "Motivo" },
     { key: "origem_label", label: "Chegou por" },
     { key: "tentativas", label: "Tentativas", align: "right" },
