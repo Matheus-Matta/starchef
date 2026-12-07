@@ -56,6 +56,18 @@ class Integracao(TenantModel):
     # dela não traz o formato dos pedidos: é por aqui que ele é visto numa
     # loja real antes de alguém escrever o `/pedidos/newPrint` (`v3new.py`).
     amostras_v3 = models.JSONField(default=dict, blank=True)
+    # Smart TEF (`docs/INTEGRACAO_POSCONTROLE.md` §6): cobrar e imprimir na
+    # maquininha. Outra API (api.smarttef.mobi), com credenciais próprias da loja.
+    smarttef_url = models.URLField(default="https://api.smarttef.mobi")
+    smarttef_token = models.TextField(blank=True, help_text="Token da loja (Bearer) no Smart TEF.")
+    smarttef_chave = models.CharField(max_length=255, blank=True, help_text="Gateway Token (ocp-apim-subscription-key).")
+    # Vai no endereço do webhook E no `authorization_token` que o Smart TEF
+    # devolve no cabeçalho: um endereço vazado em log, sozinho, não basta.
+    smarttef_segredo = models.CharField(max_length=64, unique=True, default=novo_token_do_webhook)
+    smarttef_serial_pos = models.CharField(
+        max_length=40, blank=True, help_text="Terminal padrão das cobranças e impressões (serial do POS).")
+    smarttef_formas = models.JSONField(
+        default=dict, blank=True, help_text='payment_type -> forma do StarChef. Ex.: {"CREDIT": "Cartao de credito"}.')
 
     class Meta:
         verbose_name = "integração POS Controle"
@@ -134,3 +146,6 @@ class VendaRecebida(TenantModel):
 
     def __str__(self):
         return f"Venda POS Controle {self.venda_id}"
+
+
+from apps.poscontrole.models_smarttef import CardSmartTef  # noqa: E402,F401  (o Django acha o model por aqui)

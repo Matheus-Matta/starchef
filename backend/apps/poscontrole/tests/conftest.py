@@ -6,8 +6,11 @@ import pytest
 from apps.core.tenant import tenant_context
 from apps.invoices.models import FiscalProfile
 from apps.menu.models import Product, ProductCategory
+from apps.orders.models import Order
+from apps.orders.services import add_order_item, create_order
 from apps.payments.models import PaymentMethod
 from apps.poscontrole.models import Integracao
+from apps.poscontrole.tests.smarttef_falso import SmartTefFalso
 
 
 @pytest.fixture
@@ -75,6 +78,22 @@ def integracao(no_tenant, account, restaurant, manager_user, dinheiro, cartao):
         unidades={"UN": "1", "KG": "2"},
         formas_de_pagamento={"1": {"forma": str(dinheiro.pk)}, "3": {"forma": str(cartao.pk)}},
     )
+
+
+# ── Smart TEF ──
+@pytest.fixture
+def smarttef(integracao, cartao):
+    integracao.smarttef_token, integracao.smarttef_chave = "jwt", "gw"
+    integracao.smarttef_formas = {"CREDIT": str(cartao.pk)}
+    integracao.save()
+    return SmartTefFalso()
+
+@pytest.fixture
+def pedido(no_tenant, restaurant, branch, manager_user, lanche):
+    pedido = create_order(restaurant=restaurant, order_type=Order.TYPE_COUNTER, user=manager_user, branch=branch)
+    add_order_item(order=pedido, product=lanche, quantity=1, user=manager_user)
+    pedido.refresh_from_db()
+    return pedido
 
 
 def venda_pos(sale_id="V1", itens=None, pagamentos=None, **extra):

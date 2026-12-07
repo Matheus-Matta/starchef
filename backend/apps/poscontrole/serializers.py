@@ -1,10 +1,10 @@
 from django.urls import reverse
 from rest_framework import serializers
 
-from apps.poscontrole import formas_mapa
+from apps.poscontrole import formas_mapa, smarttef_formas
 from apps.poscontrole.models import Integracao, VendaRecebida
 
-SEGREDOS = ("senha", "chave_da_assinatura")
+SEGREDOS = ("senha", "chave_da_assinatura", "smarttef_token", "smarttef_chave")
 
 
 class IntegracaoSerializer(serializers.ModelSerializer):
@@ -13,6 +13,8 @@ class IntegracaoSerializer(serializers.ModelSerializer):
     senha_configurada = serializers.SerializerMethodField()
     chave_configurada = serializers.SerializerMethodField()
     url_do_webhook = serializers.SerializerMethodField()
+    smarttef_configurado = serializers.SerializerMethodField()
+    url_do_webhook_smarttef = serializers.SerializerMethodField()
 
     class Meta:
         model = Integracao
@@ -21,7 +23,9 @@ class IntegracaoSerializer(serializers.ModelSerializer):
             "chave_da_assinatura", "chave_configurada", "ativa", "operador", "operador_nome",
             "url_do_webhook", "buscar_vendas", "vendas_buscadas_ate", "enviar_para_cozinha",
             "status_ativo", "status_inativo", "tipo_de_produto", "unidades", "formas_de_pagamento",
-            "ultimo_envio_em", "ultimo_erro", "amostras_v3", "created_at", "updated_at",
+            "ultimo_envio_em", "ultimo_erro", "amostras_v3", "smarttef_url", "smarttef_token", "smarttef_chave",
+            "smarttef_configurado", "smarttef_serial_pos", "smarttef_formas", "url_do_webhook_smarttef",
+            "created_at", "updated_at",
         ]
         read_only_fields = ["vendas_buscadas_ate", "ultimo_envio_em", "ultimo_erro", "amostras_v3",
                             "created_at", "updated_at"]
@@ -31,6 +35,7 @@ class IntegracaoSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         dados = super().to_representation(instance)
         dados["formas_de_pagamento"] = formas_mapa.mostrar(instance.formas_de_pagamento, instance.restaurant)
+        dados["smarttef_formas"] = smarttef_formas.mostrar(instance.smarttef_formas, instance.restaurant)
         return dados
 
     def get_operador_nome(self, obj):
@@ -44,9 +49,13 @@ class IntegracaoSerializer(serializers.ModelSerializer):
         return bool(obj.chave_da_assinatura)
 
     def get_url_do_webhook(self, obj):
-        caminho = reverse("poscontrole-webhook", kwargs={"token": obj.token_do_webhook})
-        request = self.context.get("request")
-        return request.build_absolute_uri(caminho) if request else caminho
+        return _absoluta(self, reverse("poscontrole-webhook", kwargs={"token": obj.token_do_webhook}))
+
+    def get_smarttef_configurado(self, obj):
+        return bool(obj.smarttef_token and obj.smarttef_chave)
+
+    def get_url_do_webhook_smarttef(self, obj):
+        return _absoluta(self, reverse("smarttef-webhook", kwargs={"segredo": obj.smarttef_segredo}))
 
     def validate_unidades(self, valor):
         if not isinstance(valor, dict) or not all(isinstance(v, (str, int)) for v in valor.values()):
@@ -69,6 +78,8 @@ class IntegracaoSerializer(serializers.ModelSerializer):
         formas = attrs.get("formas_de_pagamento")
         if formas and restaurante is not None:
             attrs["formas_de_pagamento"] = formas_mapa.resolver(formas, restaurante)
+        if "smarttef_formas" in attrs and restaurante is not None:
+            attrs["smarttef_formas"] = smarttef_formas.validar(attrs["smarttef_formas"] or {}, restaurante)
         if restaurante is not None and Integracao.all_objects.filter(
                 restaurant=restaurante, deleted_at__isnull=True).exclude(pk=getattr(self.instance, "pk", None)).exists():
             raise serializers.ValidationError({"restaurant": "Este restaurante já tem uma integração POS Controle."})
@@ -97,6 +108,11 @@ class IntegracaoSerializer(serializers.ModelSerializer):
             setattr(instance, campo, valor)
         self._ativa_completa(instance)
         return super().update(instance, validated_data)
+
+
+def _absoluta(serializer, caminho):
+    request = serializer.context.get("request")
+    return request.build_absolute_uri(caminho) if request else caminho
 
 
 class VendaRecebidaSerializer(serializers.ModelSerializer):

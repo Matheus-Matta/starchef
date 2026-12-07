@@ -72,6 +72,7 @@ EXCLUDED = {
     "poscontrole.Integracao": "Credencial e cursor locais do servidor que fala com a POS Controle.",
     "poscontrole.Vinculo": "Ids da POS Controle e hash do último envio, do servidor que envia.",
     "poscontrole.VendaRecebida": "Registro local da importação; o pedido gerado é que sincroniza.",
+    "poscontrole.CardSmartTef": "Card da maquininha no servidor que fala com o Smart TEF; o recebimento gerado é que sincroniza.",
 }
 
 

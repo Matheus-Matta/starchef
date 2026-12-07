@@ -13,6 +13,7 @@ from apps.poscontrole.catalogo import enviar_catalogo
 from apps.poscontrole.cliente import Cliente, PosControleErro
 from apps.poscontrole.models import Integracao, VendaRecebida, novo_token_do_webhook
 from apps.poscontrole.serializers import IntegracaoSerializer, VendaRecebidaSerializer
+from apps.poscontrole.smarttef_acoes import configurar_webhook, testar_smarttef
 from apps.poscontrole.v3new import ler_amostras
 from apps.poscontrole.venda_formato import VendaInvalida
 from apps.poscontrole.venda_recebida import receber_corpo, reprocessar
@@ -83,6 +84,16 @@ class IntegracaoViewSet(BaseTenantViewSet):
         integracao.token_do_webhook = novo_token_do_webhook()
         integracao.save(update_fields=["token_do_webhook", "updated_at"])
         return Response(self.get_serializer(integracao).data)
+
+
+    @action(detail=True, methods=["post"], url_path="configurar-smarttef")
+    def configurar_smarttef(self, request, pk=None):
+        """Diz ao Smart TEF para onde mandar os avisos da maquininha."""
+        return configurar_webhook(self.get_object(), request, novo_segredo=bool(request.data.get("novo_segredo")))
+
+    @action(detail=True, methods=["post"], url_path="testar-smarttef")
+    def testar_smarttef(self, request, pk=None):
+        return testar_smarttef(self.get_object())
 
 
 class VendaRecebidaViewSet(ReadOnlyTenantViewSet):

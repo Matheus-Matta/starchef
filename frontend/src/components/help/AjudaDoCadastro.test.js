@@ -27,7 +27,9 @@ describe("botão Como configurar", () => {
   it("numera os passos e mostra o exemplo do mapa de formas", async () => {
     const wrapper = montar(posControleAjuda);
     await wrapper.get("button").trigger("click");
-    const passos = posControleAjuda.secoes.find((s) => s.passos).passos;
+    // POS Controle e Smart TEF: cada seção numera os próprios passos.
+    const passos = posControleAjuda.secoes.flatMap((s) => s.passos || []);
+    expect(wrapper.findAll("ol")).toHaveLength(2);
     expect(wrapper.findAll("ol li")).toHaveLength(passos.length);
     expect(wrapper.get("pre").text()).toContain('"1": "Dinheiro"');
   });
@@ -41,7 +43,7 @@ describe("botão Como configurar", () => {
     // Renomear um botão sem revisar a ajuda deixaria o passo a passo mentindo.
     const rotulos = posControleIntegracao.pro.rowActions.map((acao) => acao.label);
     const texto = JSON.stringify(posControleAjuda);
-    for (const rotulo of ["Testar conexão", "Sincronizar produtos", "Gerar novo endereço do webhook", "Testar V3New (pedidos e impressão)"]) {
+    for (const rotulo of ["Testar conexão", "Sincronizar produtos", "Gerar novo endereço do webhook", "Testar V3New (pedidos e impressão)", "Testar Smart TEF", "Configurar webhook do Smart TEF"]) {
       expect(rotulos).toContain(rotulo);
       expect(texto).toContain(rotulo);
     }

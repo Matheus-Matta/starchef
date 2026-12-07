@@ -11,6 +11,9 @@ faz duas coisas:
 2. **Recebe as vendas** feitas na POS e cria aqui um pedido já pago, com os
    itens e os recebimentos. O estoque baixa, a cozinha recebe e os relatórios
    contam a venda, como se ela tivesse passado pelo PDV.
+3. **Cobra e imprime na maquininha** pelo Smart TEF (§6): o caixa aperta
+   "Cobrar na maquininha" no pedido, o cliente passa o cartão, e o recebimento
+   entra sozinho quando a maquininha aprova.
 
 ---
 
@@ -238,6 +241,11 @@ criar outro. Depois disso manda tudo, mudado ou não. Duas travas:
   O ponto de encaixe é `v3new.py`: o envio entra ao lado de `ler_amostras`,
   usando `Cliente(integracao, versao="v3New")`.
 
+  **Imprimir na maquininha já funciona pelo Smart TEF** (§6), que tem o
+  formato documentado. O `newPrint` da V3New só faz falta se a loja não tiver
+  Smart TEF.
+- **Smart TEF:** ver §6.4.
+
 ---
 
 ## 5. Onde está cada coisa
@@ -256,8 +264,101 @@ criar outro. Depois disso manda tudo, mudado ou não. Duas travas:
 | `venda_recebida.py`                   | importar, registrar erro, reprocessar     |
 | `busca.py` / `tasks.py`               | busca periódica e agendamentos            |
 | `views.py`                            | cadastro, vendas, webhook                 |
+| `models_smarttef.py`                  | `CardSmartTef` (cobrança ou impressão)    |
+| `smarttef_cliente.py`                 | HTTP do Smart TEF, envelope de erro       |
+| `smarttef_cobranca.py`                | cobrar, cancelar, estornar, imprimir      |
+| `smarttef_status.py`                  | estado da maquininha → recebimento        |
+| `smarttef_formas.py`                  | `payment_type` → forma do StarChef        |
+| `smarttef_imagem.py`                  | cupom em texto → PNG para a maquininha    |
+| `smarttef_views.py` / `smarttef_acoes.py` | botões do pedido, webhook, cadastro   |
 
 Frontend: `frontend/src/config/posControleResource.js` (os dois cadastros),
+`posControleSmartTef.js` (seção, botões e lista do Smart TEF),
+`components/smarttef/SmartTefActions.vue` (os botões no pedido),
 `posControleAjuda.js` (o texto do botão **Como configurar**) e
 `components/help/AjudaDoCadastro.vue` (o botão, genérico: qualquer recurso pode
 declarar `pro.ajuda`, que aparece na lista e no formulário).
+
+---
+
+## 6. Smart TEF: cobrar e imprimir na maquininha
+
+Documentação deles: <https://docs.smarttef.com.br> (texto inteiro em
+`/llms-full.txt`). API em `https://api.smarttef.mobi`, outra credencial:
+
+- `Authorization: Bearer <token da loja>`;
+- `ocp-apim-subscription-key: <Gateway Token>`.
+
+O Smart TEF trabalha com **cards**: um card de pagamento (cobrança) ou de
+impressão vai para a maquininha, e ela muda o estado dele.
+
+### 6.1 Como funciona, com exemplo
+
+1. Pedido #42, R$ 25,00. O caixa clica **Cobrar na maquininha**, escolhe
+   Crédito 2x e deixa o valor em branco (= o que falta pagar).
+2. O StarChef cria o card (`POST /commands/order/create`, `charge_id` = id do
+   nosso `CardSmartTef`). Estado `PDT`: aguardando.
+3. O cliente passa o cartão. O Smart TEF chama o **nosso webhook** com o card
+   em `CNC` (concluído).
+4. O StarChef **consulta** o card (`POST /pooling/order/get`) e só então lança o
+   recebimento: forma "Cartao de credito", subtipo crédito, NSU, autorização,
+   bandeira e adquirente em `metadata`. O pedido fica pago.
+
+Estorno: **Pedir estorno** (gerente) manda `estornar` → `SOL_EST`. Quem estorna
+é a maquininha; quando o webhook traz `EST`, o recebimento é cancelado
+(`cancel_payment`) e o pedido volta a aberto. PIX o Smart TEF não estorna
+(`PIX_REFUND_NOT_SUPPORTED`): a tela mostra o motivo.
+
+### 6.2 Regras (e o porquê)
+
+- **O corpo do webhook não lança dinheiro.** Lança a CONSULTA feita por nós.
+  Um aviso forjado ou velho (fora de ordem) não paga pedido. O webhook ainda
+  exige o segredo no endereço E no `Authorization` (`authorization_token`
+  configurado pelo botão).
+- **Um recebimento por card.** O `Payment` nasce com UUID fixo
+  (`uuid5("smarttef:<identificador>")`): webhook repetido, consulta agendada e
+  botão Consultar chegam ao mesmo recebimento.
+- **Uma cobrança aguardando por pedido.** Trava do pedido + índice único
+  condicional (`smarttef_uma_cobranca_aguardando_por_pedido`). A segunda é 409.
+- **Operação do ERP não dispara webhook** (documentação deles): cancelar e
+  pedir estorno mudam o estado aqui mesmo.
+- **Caixa:** com o caixa de quem cobrou aberto, o recebimento entra nele (o
+  fechamento lista todas as formas). Sem caixa aberto, entra sem gaveta —
+  cartão não passa pela gaveta, e recusar seria perder um dinheiro já cobrado.
+- **Cobrou, mas não entrou** (pedido já pago por outro meio, forma sem
+  correspondência): o card fica `CNC` sem recebimento e com o motivo. Estorne
+  na maquininha ou lance à mão.
+- **Webhook que não chegou:** a tarefa `poscontrole.smarttef_consultar` (2 min)
+  consulta os cards em andamento de até 24h.
+- **Valor:** `Decimal` até a fronteira do JSON; o Smart TEF pede número com 2
+  casas, e o `float` só nasce em `em_reais`, já arredondado.
+- **Impressão:** o cupom do pedido (`_customer_receipt_text`, 42 colunas) vira
+  PNG 1 bit de 450px; acima de 2000px de altura vai em partes. A fonte é a
+  DejaVu Sans Mono (`fonts-dejavu-core` no Dockerfile do backend).
+
+### 6.3 Configurar
+
+1. Edite a integração do restaurante e preencha a seção Smart TEF: token da
+   loja, Gateway Token e, opcional, o serial da maquininha padrão.
+2. **Formas do Smart TEF** (opcional), pelo nome:
+   `{"CREDIT": "Cartao de credito", "DEBIT": "Cartao de debito", "PIX": "PIX"}`.
+   Sem o mapa vale a única forma do tipo certo; com duas formas de cartão (o
+   padrão da loja nova), o mapa é necessário para crédito e débito.
+3. Menu "…": **Testar Smart TEF** e **Configurar webhook do Smart TEF**. O
+   endereço vai para o Smart TEF junto com o Bearer; não precisa copiar.
+4. Acompanhe em **Gestão → Maquininha (Smart TEF)**.
+
+Quem usa: cobrar e imprimir, caixa para cima; pedir estorno, gerente para
+cima; configurar, administrador.
+
+### 6.4 O que ainda falta (Smart TEF)
+
+- **Homologar com uma loja real.** Testado com um Smart TEF falso que segue a
+  documentação (servidor HTTP de verdade, webhook disparado). Falta conferir
+  com eles: se o `payment_value` vem em reais (assumido) e o formato exato do
+  corpo do webhook de impressão.
+- **`PARTIAL_PAG` / `PARTIAL_EST`:** a documentação não explica. Hoje
+  `PARTIAL_PAG` fica em andamento e não lança nada; `PARTIAL_EST` só atualiza o
+  card.
+- **Reenvio do webhook** (`/commands/webhook/send`): não usado — a consulta
+  agendada já cobre o aviso perdido.

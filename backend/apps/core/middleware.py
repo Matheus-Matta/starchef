@@ -30,6 +30,7 @@ PUBLIC_URL_NAMES = {
     # A POS Controle entrega as vendas sem login: a credencial é o token no
     # próprio endereço (`apps/poscontrole/views.py::WebhookView`).
     "poscontrole-webhook",
+    "smarttef-webhook",  # aviso da maquininha (Smart TEF): segredo no endereço e no Authorization
     # Matrícula de um backend de loja. Como o login, ela apresenta usuário e
     # senha no próprio corpo: quem chama é uma instalação nova, que ainda não
     # tem token nenhum — e não teria como ter. O middleware responderia 401

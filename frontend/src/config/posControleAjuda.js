@@ -73,6 +73,16 @@ export const posControleAjuda = {
       ],
     },
     {
+      titulo: "Maquininha (Smart TEF): cobrar e imprimir pelo StarChef",
+      passos: [
+        "Peça ao Smart TEF o token da loja e o Gateway Token. Edite a integração e preencha a seção Smart TEF (o serial da maquininha é opcional). Salve.",
+        "No menu \"…\", clique em Testar Smart TEF e depois em Configurar webhook do Smart TEF: é assim que a maquininha passa a avisar o StarChef.",
+        "No pedido (Gestão → Pedidos → abrir), use Cobrar na maquininha. O cartão é passado lá; quando ela aprova, o recebimento entra sozinho no pedido. Ex.: pedido de R$ 25,00, valor em branco → a maquininha cobra R$ 25,00.",
+        "Imprimir na maquininha manda o cupom do pedido para a impressora dela.",
+        "Acompanhe tudo em Gestão → Maquininha (Smart TEF): cobrança recusada, cancelada ou estornada aparece lá com o motivo.",
+      ],
+    },
+    {
       titulo: "Importante",
       itens: [
         "Configure só no painel da nuvem (o online). Ligada também no servidor da loja, cada venda seria buscada duas vezes.",

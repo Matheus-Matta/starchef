@@ -17,6 +17,7 @@
           <Button v-if="isOrder" label="Imprimir recibo" severity="secondary" outlined icon="pi pi-print" :loading="printing" @click="printOrder" />
           <Button v-if="isOrder && record?.payment_status === 'paid'" label="Emitir nota fiscal / DANFE" severity="secondary" outlined icon="pi pi-receipt" :loading="emittingInvoice" @click="emitOrderInvoice" />
           <InvoiceFiscalActions v-if="fiscalActionsTarget" :invoice="fiscalActionsTarget" @changed="reload" />
+          <SmartTefActions v-if="isOrder && record?.id" :order="record" @changed="reload" />
           <Button v-if="isOrder && ['open', 'awaiting_payment'].includes(record?.status)" label="Editar pedido" icon="pi pi-pencil" @click="editOrder" />
           <Button v-if="formFields" label="Editar" icon="pi pi-pencil" @click="startEdit" />
         </template>
@@ -983,6 +984,7 @@ import ProductLabelsDialog from "../components/product/ProductLabelsDialog.vue";
 import FiscalProfileDialog from "../components/restaurant/FiscalProfileDialog.vue";
 import CosmosFiscalAssist from "../components/fiscal/CosmosFiscalAssist.vue";
 import InvoiceFiscalActions from "../components/fiscal/InvoiceFiscalActions.vue";
+import SmartTefActions from "../components/smarttef/SmartTefActions.vue";
 import PermissionAccordion from "../components/form/PermissionAccordion.vue";
 import ImageUploadField from "../components/form/ImageUploadField.vue";
 import ResourceDetailField from "../components/data/ResourceDetailField.vue";

@@ -1,4 +1,4 @@
-"""As rodadas agendadas (`CELERY_BEAT_SCHEDULE`): vendas e catálogo.
+"""As rodadas agendadas (`CELERY_BEAT_SCHEDULE`): vendas, catálogo e maquininha.
 
 Uma integração com problema (senha trocada, POS fora do ar) não pode parar as
 outras: cada uma roda no próprio `try`, e o erro fica gravado nela.
@@ -31,3 +31,27 @@ def enviar_catalogos():
             enviar_catalogo(integracao)
         except PosControleErro as falha:
             logger.warning("POS Controle %s: envio do catálogo falhou: %s", integracao.pk, falha)
+
+
+@shared_task(name="poscontrole.smarttef_consultar", soft_time_limit=300, time_limit=360)
+def consultar_cards_da_maquininha():
+    """Reserva do webhook: o aviso que não chegou (servidor fora do ar, rede)
+    não deixa a cobrança paga sem recebimento. Só os cards ainda em andamento
+    e de até 24h — passado isso o cliente já foi embora e alguém olhou."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.poscontrole.models import CardSmartTef
+    from apps.poscontrole.models_smarttef import EM_ANDAMENTO
+    from apps.poscontrole.smarttef_cliente import SmartTefErro
+    from apps.poscontrole.smarttef_status import aplicar
+
+    pendentes = CardSmartTef.all_objects.filter(
+        deleted_at__isnull=True, status__in=EM_ANDAMENTO,
+        created_at__gte=timezone.now() - timedelta(hours=24)).select_related("integracao")
+    for card in pendentes:
+        try:
+            aplicar(card)
+        except SmartTefErro as falha:
+            logger.warning("Smart TEF %s: consulta do card %s falhou: %s", card.integracao_id, card.pk, falha)

@@ -56,7 +56,8 @@ Para assuntos técnicos mais amplos, use também a documentação específica:
   seguinte cadastrado todo dezembro), o flag por loja e o INI da ACBrLib.
 - `docs/INTEGRACAO_POSCONTROLE.md`: a POS Controle (`apps/poscontrole/`) —
   envio de produtos, vendas por webhook e por busca, o recebimento sem gaveta
-  e sem segunda NFC-e, e o que ainda falta (cancelamento).
+  e sem segunda NFC-e, a cobrança e a impressão na maquininha pelo Smart TEF
+  (só a consulta lança dinheiro, nunca o corpo do webhook) e o que ainda falta.
 
 ## Regra da sincronização
 

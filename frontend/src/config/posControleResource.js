@@ -4,6 +4,7 @@
  */
 
 import { posControleAjuda } from "./posControleAjuda";
+import { smartTefAcoes, smartTefCampos } from "./posControleSmartTef";
 import {
   integracaoConfigurada,
   resumirSincronizacao,
@@ -18,6 +19,7 @@ export {
   resumirTabelas,
   resumirV3New,
 } from "./posControleResumos";
+export { smartTefCards } from "./posControleSmartTef";
 
 const SITUACAO_LABELS = { importada: "Importada", erro: "Com erro", cancelada: "Cancelada na POS" };
 const SECAO_ACESSO = "Acesso à POS Controle";
@@ -114,6 +116,7 @@ export const posControleIntegracao = {
         successSummary: () => "Novo endereço gerado",
         successDetail: (data) => data.url_do_webhook,
       },
+      ...smartTefAcoes,
     ],
   },
   columns: [
@@ -141,6 +144,7 @@ export const posControleIntegracao = {
     { name: "enviar_para_cozinha", label: "Mandar os pedidos para a cozinha", type: "boolean", default: true, section: SECAO_VENDAS },
     { name: "formas_de_pagamento", label: "Formas de pagamento (PaymentTypeID → forma do StarChef)", type: "json", default: {}, full: true, rows: 5, section: SECAO_VENDAS, hint: "Pelo NOME da forma. Ex.: {\"1\": \"Dinheiro\", \"3\": {\"forma\": \"Cartao de credito\", \"cartao\": \"credit\"}}. Venda com forma fora deste mapa fica com erro até você incluir." },
     { name: "amostras_v3", label: "Última resposta da V3New", type: "json", readonly: true, full: true, rows: 6, section: SECAO_V3, hint: "Preenchido pelo \"Testar V3New\". A documentação da V3New não mostra o formato dos pedidos: esta resposta da sua loja é o que permite montar o envio para impressão." },
+    ...smartTefCampos,
   ],
 };
 

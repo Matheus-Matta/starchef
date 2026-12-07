@@ -425,6 +425,8 @@ CELERY_BEAT_SCHEDULE = {
     # catálogo vai só com o que mudou (`apps/poscontrole/catalogo.py`).
     "poscontrole-buscar-vendas": {"task": "poscontrole.buscar_vendas", "schedule": 120.0},
     "poscontrole-enviar-catalogos": {"task": "poscontrole.enviar_catalogos", "schedule": 900.0},
+    # Reserva do webhook do Smart TEF (`apps/poscontrole/tasks.py`).
+    "poscontrole-smarttef-consultar": {"task": "poscontrole.smarttef_consultar", "schedule": 120.0},
     "sync-inbound-nfe-sefaz": {
         "task": "apps.inbound_nfe.tasks.sync_all_inbound_nfe",
         "schedule": 5 * 3600.0,  # Consulta automática na SEFAZ a cada 5 horas

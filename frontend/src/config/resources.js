@@ -68,7 +68,7 @@ import {
   GOODS_RECEIPT_STATUS_LABELS,
 } from "./enums";
 import { invoiceColumns, invoiceProConfig } from "./invoiceResource";
-import { posControleIntegracao, posControleVendas } from "./posControleResource";
+import { posControleIntegracao, posControleVendas, smartTefCards } from "./posControleResource";
 import { consumptionMenuResource } from "./consumptionMenuResource";
 import { promotionResources } from "./promotionResources";
 import { formatMoney } from "../utils/format";
@@ -1261,4 +1261,5 @@ export const resources = [
   },
   posControleIntegracao,
   posControleVendas,
+  smartTefCards,
 ];
