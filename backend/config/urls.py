@@ -33,6 +33,7 @@ from apps.promotions.views import (
     DiscountTableViewSet,
     PromotionViewSet,
 )
+from apps.invoices.refazer_no_terminal import RefazerNoTerminalView
 from apps.invoices.views import FiscalConfigViewSet, FiscalProfileViewSet, FocusNfeWebhookView, InvoiceViewSet
 from apps.kitchen.views import KdsColumnViewSet, KdsStationViewSet, KitchenItemViewSet, KitchenOrderViewSet
 from apps.sla.views import ServiceLevelAgreementViewSet
@@ -237,6 +238,8 @@ urlpatterns = [
     # principal porque tem rota própria sem autenticação (a matrícula).
     path("api/v1/sync/", include("apps.synchronization.urls")),
     path("api/v1/", include("apps.inbound_nfe.urls")),
+    # Antes do router: "desktop-redo" seria lido como o id de uma nota (`invoices/<pk>/`).
+    path("api/v1/invoices/desktop-redo/", RefazerNoTerminalView.as_view(), name="invoices-desktop-redo"),
     path("api/v1/", include(router.urls)),
 ]
 

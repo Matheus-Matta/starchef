@@ -32,7 +32,7 @@ def test_a_recusa_vai_junto(caixa, restaurant, produto, dinheiro):
 
 
 def test_nota_que_nao_confere_nao_desfaz_a_venda(caixa, restaurant, produto, dinheiro):
-    _chave, xml = montar(total="99.00")  # o XML diz 99, a venda é de 25
+    _chave, xml = montar(amb="1")  # nota de produção, a loja está em homologação
     corpo = venda(restaurant, produto, dinheiro, nota_no_terminal=True, nota={"xml": xml})
 
     r = caixa.concluir(corpo)

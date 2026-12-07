@@ -65,9 +65,12 @@ def registrar(order, xml, *, user=None, terminal=""):
         _conferir(order, lida)
         criada = nota is None
         nota = _gravar(nota, order, lida, user=user, terminal=terminal)
+        # Total diferente do pedido (venda assinada acertada no desconto, troco): a nota já é fato na SEFAZ e recusar
+        # não a desfaz, só deixava o pedido sem nota para imprimir e exportar. Fica registrada, com a diferença.
+        diferenca = {"pedido_total": str(order.total)} if lida["total"] != order.total else {}
         record_audit(
             action=AuditLog.ACTION_CREATED if criada else AuditLog.ACTION_UPDATED, instance=nota, actor=user,
-            metadata={"event": "desktop_invoice_registered", "access_key": nota.access_key, "status": nota.status},
+            metadata={"event": "desktop_invoice_registered", "access_key": nota.access_key, "status": nota.status, **diferenca},
         )
         return nota, criada
 
@@ -134,8 +137,6 @@ def _conferir(order, lida):
         raise NotaEmConflito("O ambiente da nota (produção/homologação) não é o do cadastro fiscal.")
     if int(lida["serie"]) in {config.series, config.cloud_series}:
         raise NotaEmConflito("A série da nota é usada pelo servidor: o terminal precisa de uma série própria.")
-    if lida["total"] != order.total:
-        raise NotaEmConflito(f"O total da nota ({lida['total']}) difere do total do pedido ({order.total}).")
 
 
 def _gravar(nota, order, lida, *, user, terminal):
