@@ -15,7 +15,7 @@ from apps.core.numbers import parse_money
 from apps.core.tenant import tenant_context
 from apps.orders.models import Order
 from apps.orders.signals import order_fully_paid
-from apps.payments import recebimento_por_uuid
+from apps.payments import caixa_do_recebimento, recebimento_por_uuid
 from apps.payments.models import CashMovement, CashRegister, CashStation, Payment, PaymentMethod
 from apps.payments.troco import conferir_troco
 from apps.payments.terminals import (
@@ -526,6 +526,7 @@ def register_payment(
     installation_id="",
     payment_id=None,
     client_updated_at=None,
+    turno_fechado=False,
 ):
     with tenant_context(order.account):
         # PostgreSQL rejeita FOR UPDATE quando o JOIN inclui o lado nullable.
@@ -589,27 +590,8 @@ def register_payment(
             # Clientes antigos podem mandar a chave vazia para todos os meios.
             # Para PIX/dinheiro/voucher ela nao pertence ao registro fiscal.
             card_subtype = ""
-        if cash_register_id:
-            cash_register = (
-                CashRegister.objects.select_related("opened_by", "opened_terminal", "cash_station")
-                .filter(
-                    pk=cash_register_id,
-                    restaurant=order.restaurant,
-                    opened_by=user,
-                    status=CashRegister.STATUS_OPEN,
-                )
-                .first()
-            )
-            if cash_register is None:
-                raise ValidationError(
-                    "A sessão de caixa usada neste pagamento não está mais aberta "
-                    "para este operador. Revise a venda antes de sincronizar."
-                )
-            # O dinheiro entra na gaveta de UM terminal. Aceitar o recebimento
-            # de outra máquina somaria ao saldo de uma sessão que não é dela.
-            assert_session_owner(cash_register, user=user, terminal=terminal, installation_id=installation_id)
-        else:
-            cash_register = get_open_cash_register(order.restaurant, user=user)
+        cash_register = caixa_do_recebimento.caixa(order, user, cash_register_id, terminal=terminal,
+                                                   installation_id=installation_id, turno_fechado=turno_fechado)
         if order.restaurant.require_open_cash_register and not cash_register:
             raise ValidationError("É necessário ter um caixa aberto para receber o pagamento.")
 
@@ -718,6 +700,7 @@ def register_payment(
                 updated_by=user,
             )
 
+        caixa_do_recebimento.recontar(cash_register, order, user)  # venda atrasada num turno já fechado
         paid_total = paid_before + accepted_amount
         paid_in_full = paid_total >= order.total
         if paid_in_full:

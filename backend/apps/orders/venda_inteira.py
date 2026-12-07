@@ -89,7 +89,7 @@ def executar(*, restaurant, user, dados, responder, simular=False, terminal=None
             if not simular:
                 venda_assinada.conferir(pedido, user, dados, assinada)
             recebimentos = [] if simular else receber(
-                pedido, user, dados.get("payments") or [], terminal, installation_id)
+                pedido, user, dados.get("payments") or [], terminal, installation_id, assinada)
         pedido.refresh_from_db()
         resposta = responder(pedido, recebimentos, nova)
         if simular:
