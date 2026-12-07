@@ -12,7 +12,11 @@ from django.db.models import Q
 
 from apps.core.models import TenantModel, TimeStampedModel
 
-URL_PADRAO = "https://api.poscontrole.com.br/v2"
+# V2New: a versão mais nova de produtos e vendas (mesmo contrato da V2 em todos
+# os endpoints que a integração usa, conferido endpoint a endpoint). A V3New
+# NÃO os tem: ela traz pedidos, cardápio e impressão, no mesmo host
+# (`Cliente(..., versao="v3New")`).
+URL_PADRAO = "https://api.poscontrole.com.br/v2New"
 
 
 def novo_token_do_webhook():
@@ -48,6 +52,10 @@ class Integracao(TenantModel):
         help_text='PaymentTypeID -> forma do StarChef. Ex.: {"1": {"forma": "<id>", "cartao": "credit"}}.')
     ultimo_envio_em = models.DateTimeField(null=True, blank=True)
     ultimo_erro = models.TextField(blank=True)
+    # O que a V3New respondeu no "Testar V3New", por endpoint. A documentação
+    # dela não traz o formato dos pedidos: é por aqui que ele é visto numa
+    # loja real antes de alguém escrever o `/pedidos/newPrint` (`v3new.py`).
+    amostras_v3 = models.JSONField(default=dict, blank=True)
 
     class Meta:
         verbose_name = "integração POS Controle"

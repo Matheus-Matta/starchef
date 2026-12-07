@@ -4,47 +4,26 @@
  */
 
 import { posControleAjuda } from "./posControleAjuda";
+import {
+  integracaoConfigurada,
+  resumirSincronizacao,
+  resumirTabelas,
+  resumirV3New,
+} from "./posControleResumos";
+
+export {
+  integracaoConfigurada,
+  resumirSincronizacao,
+  resumirTabela,
+  resumirTabelas,
+  resumirV3New,
+} from "./posControleResumos";
 
 const SITUACAO_LABELS = { importada: "Importada", erro: "Com erro", cancelada: "Cancelada na POS" };
-
-/** `[{"Qualquer": {"XxxID": "1", "Name": "Ativo"}}]` -> `1=Ativo, ...`. */
-export function resumirTabela(linhas) {
-  return (Array.isArray(linhas) ? linhas : [])
-    .map((linha) => Object.values(linha || {})[0] || {})
-    .map((dados) => {
-      const id = Object.entries(dados).find(([chave]) => /ID$/i.test(chave))?.[1];
-      return id ? `${id}=${dados.Name ?? dados.ShortName ?? "?"}` : null;
-    })
-    .filter(Boolean)
-    .join(", ");
-}
-
-const NOMES_DAS_TABELAS = {
-  status: "Status",
-  tipos_de_produto: "Tipos de produto",
-  unidades: "Unidades",
-  formas_de_pagamento: "Formas de pagamento",
-};
-
-export function resumirTabelas(tabelas) {
-  return Object.entries(NOMES_DAS_TABELAS)
-    .map(([chave, nome]) => `${nome}: ${resumirTabela(tabelas?.[chave]) || "-"}`)
-    .join(" · ");
-}
-
 const SECAO_ACESSO = "Acesso à POS Controle";
 const SECAO_ENVIO = "Produtos enviados";
 const SECAO_VENDAS = "Vendas recebidas";
-
-/** Com usuário, senha e chave a POS aceita a conexão: o botão já pode aparecer. */
-export function integracaoConfigurada(row) {
-  return Boolean(row?.usuario && row?.senha_configurada && row?.chave_configurada);
-}
-
-export function resumirSincronizacao(data) {
-  const existentes = data?.ja_existiam ? ` ${data.ja_existiam} já existia(m) na POS e foi(ram) atualizado(s).` : "";
-  return `${data?.produtos ?? 0} produto(s) e ${data?.grupos ?? 0} grupo(s) enviados.${existentes}`;
-}
+const SECAO_V3 = "V3New: pedidos e impressão";
 
 export const posControleIntegracao = {
   name: "integracao-poscontrole",
@@ -96,6 +75,20 @@ export const posControleIntegracao = {
         errorSummary: "Não foi possível enviar os produtos",
       },
       {
+        key: "testar-v3new",
+        label: "Testar V3New (pedidos e impressão)",
+        icon: "pi pi-print",
+        type: "post-detail",
+        action: "testar-v3new",
+        visible: integracaoConfigurada,
+        confirmMessage:
+          "Ler na V3New os pedidos do cardápio e a fila de impressão desta loja? Só lê: nada é criado nem alterado na POS. A resposta fica guardada na integração.",
+        confirmAcceptLabel: "Testar",
+        successSummary: () => "Resposta da V3New guardada",
+        successDetail: resumirV3New,
+        errorSummary: "Não foi possível ler a V3New",
+      },
+      {
         key: "buscar-vendas",
         label: "Buscar vendas agora",
         icon: "pi pi-download",
@@ -137,7 +130,7 @@ export const posControleIntegracao = {
     { name: "usuario", label: "Usuário da API", type: "text", maxlength: 120, section: SECAO_ACESSO },
     { name: "senha", label: "Senha da API", type: "password", configuredField: "senha_configurada", section: SECAO_ACESSO, hint: "Digite apenas para trocar." },
     { name: "chave_da_assinatura", label: "Chave da assinatura (Ocp-Apim-Subscription-Key)", type: "password", configuredField: "chave_configurada", full: true, section: SECAO_ACESSO, hint: "Fica no perfil do portal de API da POS Controle." },
-    { name: "url_base", label: "Endereço da API", type: "text", default: "https://api.poscontrole.com.br/v2", full: true, section: SECAO_ACESSO },
+    { name: "url_base", label: "Endereço da API (produtos e vendas)", type: "text", default: "https://api.poscontrole.com.br/v2New", full: true, section: SECAO_ACESSO, hint: "V2New é a versão mais nova de produtos e vendas. A V3New (pedidos e impressão) usa o mesmo endereço trocando só o final." },
     { name: "operador", label: "Operador dos pedidos importados", type: "remote-dropdown", endpoint: "/users/", optionLabel: "username", optionValue: "id", globalScope: true, section: SECAO_ACESSO, hint: "Quem assina os pedidos que vierem da POS. Em branco: quem salvou." },
     { name: "ativa", label: "Integração ativa", type: "boolean", default: false, section: SECAO_ACESSO },
     { name: "status_ativo", label: "StatusID de produto ativo", type: "text", default: "1", section: SECAO_ENVIO, hint: "Use \"Testar conexão\" para ver os códigos da sua loja." },
@@ -147,6 +140,7 @@ export const posControleIntegracao = {
     { name: "buscar_vendas", label: "Buscar vendas a cada 2 minutos", type: "boolean", default: true, section: SECAO_VENDAS, hint: "Rede de segurança do webhook: a venda já importada não entra de novo." },
     { name: "enviar_para_cozinha", label: "Mandar os pedidos para a cozinha", type: "boolean", default: true, section: SECAO_VENDAS },
     { name: "formas_de_pagamento", label: "Formas de pagamento (PaymentTypeID → forma do StarChef)", type: "json", default: {}, full: true, rows: 5, section: SECAO_VENDAS, hint: "Pelo NOME da forma. Ex.: {\"1\": \"Dinheiro\", \"3\": {\"forma\": \"Cartao de credito\", \"cartao\": \"credit\"}}. Venda com forma fora deste mapa fica com erro até você incluir." },
+    { name: "amostras_v3", label: "Última resposta da V3New", type: "json", readonly: true, full: true, rows: 6, section: SECAO_V3, hint: "Preenchido pelo \"Testar V3New\". A documentação da V3New não mostra o formato dos pedidos: esta resposta da sua loja é o que permite montar o envio para impressão." },
   ],
 };
 

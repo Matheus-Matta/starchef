@@ -65,10 +65,19 @@ export const posControleAjuda = {
         "A API pública da POS Controle não tem webhook; por isso a busca a cada 2 minutos já traz tudo sozinha. Se o suporte deles combinar com você de avisar cada venda na hora, passe a eles o Endereço do webhook que aparece na lista. Se esse endereço vazar, use Gerar novo endereço do webhook no menu \"…\".",
     },
     {
+      titulo: "Versões da API: V2New e V3New",
+      itens: [
+        "Produtos e vendas usam a V2New (a mais nova para isso). O endereço padrão já vem certo: https://api.poscontrole.com.br/v2New.",
+        "A V3New é outra parte da POS: pedidos, cardápio e impressão. Ela não tem produtos nem vendas.",
+        "A documentação da V3New não mostra o formato dos pedidos. Clique em Testar V3New (pedidos e impressão), no menu \"…\": ele só LÊ a sua loja e guarda a resposta em \"Última resposta da V3New\". É com ela que o envio para impressão pode ser montado.",
+      ],
+    },
+    {
       titulo: "Importante",
       itens: [
         "Configure só no painel da nuvem (o online). Ligada também no servidor da loja, cada venda seria buscada duas vezes.",
         "Se algo der errado com a POS (senha trocada, POS fora do ar), o motivo aparece na coluna Último erro da lista.",
+        "Só entra como paga a venda com SaleStatus 1 (\"Venda\", o único código que a POS documenta). Outro código fica em Vendas da POS Controle, com erro e o motivo.",
       ],
     },
   ],

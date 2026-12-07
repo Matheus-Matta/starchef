@@ -8,6 +8,7 @@ import {
   resumirSincronizacao,
   resumirTabela,
   resumirTabelas,
+  resumirV3New,
 } from "./posControleResource";
 
 describe("integração POS Controle", () => {
@@ -61,5 +62,25 @@ describe("vendas da POS Controle", () => {
     expect(posControleVendas.columns.map((c) => c.key)).toContain("ajuste");
     const situacao = posControleVendas.pro.filterFields.find((f) => f.name === "situacao");
     expect(situacao.options).toContainEqual({ value: "cancelada", label: "Cancelada na POS" });
+  });
+});
+
+describe("V2New e V3New", () => {
+  it("produtos e vendas saem da V2New por padrão", () => {
+    const campo = posControleIntegracao.formFields.find((f) => f.name === "url_base");
+    expect(campo.default).toBe("https://api.poscontrole.com.br/v2New");
+  });
+
+  it("o botão Testar V3New só lê e mostra um resumo por endpoint", () => {
+    const botao = posControleIntegracao.pro.rowActions.find((a) => a.key === "testar-v3new");
+    expect(botao.action).toBe("testar-v3new");
+    expect(botao.visible).toBe(integracaoConfigurada);
+    expect(resumirV3New({ "/poscardapio/lstPedidos": "2 registro(s)", "/prtcontrol/listPedidos": "HTTP 401" }))
+      .toBe("/poscardapio/lstPedidos: 2 registro(s) · /prtcontrol/listPedidos: HTTP 401");
+  });
+
+  it("a resposta guardada aparece só para leitura", () => {
+    const campo = posControleIntegracao.formFields.find((f) => f.name === "amostras_v3");
+    expect(campo).toMatchObject({ type: "json", readonly: true });
   });
 });

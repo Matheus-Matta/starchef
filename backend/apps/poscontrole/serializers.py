@@ -21,9 +21,10 @@ class IntegracaoSerializer(serializers.ModelSerializer):
             "chave_da_assinatura", "chave_configurada", "ativa", "operador", "operador_nome",
             "url_do_webhook", "buscar_vendas", "vendas_buscadas_ate", "enviar_para_cozinha",
             "status_ativo", "status_inativo", "tipo_de_produto", "unidades", "formas_de_pagamento",
-            "ultimo_envio_em", "ultimo_erro", "created_at", "updated_at",
+            "ultimo_envio_em", "ultimo_erro", "amostras_v3", "created_at", "updated_at",
         ]
-        read_only_fields = ["vendas_buscadas_ate", "ultimo_envio_em", "ultimo_erro", "created_at", "updated_at"]
+        read_only_fields = ["vendas_buscadas_ate", "ultimo_envio_em", "ultimo_erro", "amostras_v3",
+                            "created_at", "updated_at"]
         extra_kwargs = {campo: {"write_only": True, "required": False, "allow_blank": True,
                                 "trim_whitespace": False} for campo in SEGREDOS}
 

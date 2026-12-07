@@ -67,3 +67,22 @@ def test_erro_documentado_mostra_a_mensagem_da_pos():
     sessao = Sessao(Resposta(200, [{"jwt": "a"}]), Resposta(500, {"code": 3, "message": "NCM inválido"}))
     with pytest.raises(PosControleErro, match="HTTP 500.*NCM inválido"):
         Cliente(_integracao(), sessao).enviar("/products", [])
+
+
+@pytest.mark.parametrize("principal, esperado", [
+    ("https://api.poscontrole.com.br/v2New", "https://api.poscontrole.com.br/v3New"),
+    ("https://api.poscontrole.com.br/v2/", "https://api.poscontrole.com.br/v3New"),
+    ("http://127.0.0.1:8766/v2New", "http://127.0.0.1:8766/v3New"),
+])
+def test_a_v3new_fica_no_mesmo_host_trocando_so_a_versao(principal, esperado):
+    """Produtos e vendas existem só na V2/V2New; pedidos e impressão, só na V3New."""
+    integracao = _integracao()
+    integracao.url_base = principal
+    assert Cliente(integracao, versao="v3New").url_base == esperado
+
+
+def test_a_v3new_pede_o_proprio_token():
+    sessao = Sessao(Resposta(200, [{"jwt": "v3"}]), Resposta(200, []))
+    Cliente(_integracao(), sessao, versao="v3New").listar("/poscardapio/lstPedidos")
+    assert [url for _, url, _, _ in sessao.chamadas] == [
+        "https://api.poscontrole.com.br/v3New/auth/token", "https://api.poscontrole.com.br/v3New/poscardapio/lstPedidos"]

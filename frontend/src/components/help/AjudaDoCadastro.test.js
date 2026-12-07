@@ -41,12 +41,14 @@ describe("botão Como configurar", () => {
     // Renomear um botão sem revisar a ajuda deixaria o passo a passo mentindo.
     const rotulos = posControleIntegracao.pro.rowActions.map((acao) => acao.label);
     const texto = JSON.stringify(posControleAjuda);
-    for (const rotulo of ["Testar conexão", "Sincronizar produtos", "Gerar novo endereço do webhook"]) {
+    for (const rotulo of ["Testar conexão", "Sincronizar produtos", "Gerar novo endereço do webhook", "Testar V3New (pedidos e impressão)"]) {
       expect(rotulos).toContain(rotulo);
       expect(texto).toContain(rotulo);
     }
     const campos = posControleIntegracao.formFields.map((campo) => campo.label);
     expect(campos).toContain("Integração ativa");
     expect(texto).toContain("Integração ativa");
+    expect(campos).toContain("Última resposta da V3New");
+    expect(texto).toContain("Última resposta da V3New");
   });
 });

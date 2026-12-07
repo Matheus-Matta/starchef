@@ -21,9 +21,13 @@ class PosControleErro(Exception):
 
 
 class Cliente:
-    def __init__(self, integracao, sessao=None):
+    def __init__(self, integracao, sessao=None, versao=None):
+        """`versao` troca só o último trecho do endereço: `.../v2New` vira
+        `.../v3New` no mesmo host. Cada versão pede o próprio token."""
         self.integracao = integracao
         self.url_base = (integracao.url_base or "").rstrip("/")
+        if versao:
+            self.url_base = f"{self.url_base.rsplit('/', 1)[0]}/{versao}"
         self.sessao = sessao or requests.Session()
         self._jwt = None
 

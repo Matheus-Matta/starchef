@@ -13,6 +13,7 @@ from apps.poscontrole.catalogo import enviar_catalogo
 from apps.poscontrole.cliente import Cliente, PosControleErro
 from apps.poscontrole.models import Integracao, VendaRecebida, novo_token_do_webhook
 from apps.poscontrole.serializers import IntegracaoSerializer, VendaRecebidaSerializer
+from apps.poscontrole.v3new import ler_amostras
 from apps.poscontrole.venda_formato import VendaInvalida
 from apps.poscontrole.venda_recebida import receber_corpo, reprocessar
 
@@ -41,6 +42,12 @@ class IntegracaoViewSet(BaseTenantViewSet):
             return Response({"ok": True, "tabelas": Cliente(self.get_object()).tabelas()})
         except PosControleErro as falha:
             return _falha_na_pos(falha)
+
+    @action(detail=True, methods=["post"], url_path="testar-v3new")
+    def testar_v3new(self, request, pk=None):
+        """Lê pedidos e impressão na V3New e guarda a resposta (`amostras_v3`).
+        Falha de um endpoint fica no resumo dele, não derruba o outro."""
+        return Response(ler_amostras(self.get_object()))
 
     @action(detail=True, methods=["post"], url_path="enviar-catalogo")
     def enviar_catalogo(self, request, pk=None):

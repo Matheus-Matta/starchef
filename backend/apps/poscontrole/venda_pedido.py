@@ -20,7 +20,17 @@ def uuid_da_venda(integracao, venda_id, parte):
     return str(uuid.uuid5(ESPACO, f"{integracao.restaurant_id}:{venda_id}:{parte}"))
 
 
+#: O schema da POS: "SaleStatus string(1) Status da venda 1 - Venda; 2 - ; 3 - ; 4 - ;".
+#: Só o 1 está documentado; o resto pode ser venda cancelada, e não entra paga.
+SITUACAO_DE_VENDA = "1"
+
+
 def montar(integracao, venda, venda_id):
+    situacao = str(venda.get("SaleStatus") or "").strip()
+    if situacao and situacao != SITUACAO_DE_VENDA:
+        raise VendaInvalida(
+            f"SaleStatus {situacao}: a POS só documenta o 1 (venda). Esta não entra como paga; "
+            "se ela for uma venda de verdade, confirme o código com a POS Controle.")
     itens = lista(venda, "SaleItems")
     if not itens:
         raise VendaInvalida("A venda chegou sem itens.")

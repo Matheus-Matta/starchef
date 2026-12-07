@@ -16,8 +16,36 @@ faz duas coisas:
 
 ## 1. O que a API da POS Controle oferece (e o que não oferece)
 
-Documentação: <https://poscontrole.developer.azure-api.net/> (API "V2 - POS
-CONTROLE", base `https://api.poscontrole.com.br/v2`).
+Documentação: <https://poscontrole.developer.azure-api.net/>. O portal tem
+cinco APIs no mesmo host, `https://api.poscontrole.com.br`, cada uma num
+caminho:
+
+| API do portal | Caminho  | O que tem                                                  | Uso aqui |
+| ------------- | -------- | ---------------------------------------------------------- | -------- |
+| V2            | `/v2`    | produtos, grupos, vendas, canceladas, tabelas (28)         | substituída pela V2New |
+| **V2New**     | `/v2New` | os mesmos 28 endpoints da V2                               | **produtos e vendas (padrão)** |
+| V3            | `/v3`    | pedidos, cardápio, impressão, cashless, combos (22)        | — |
+| **V3New**     | `/v3New` | os da V3 menos `cashless/putRemoteDebit` (21)              | **só leitura** (ver abaixo) |
+| External      | `/excv3` | 1 endpoint                                                 | — |
+
+A V2New foi conferida endpoint a endpoint contra a V2 nos 11 que a integração
+usa (`auth/token`, `products` GET/POST, `productgroups` GET/POST, `sales`,
+`canceledSales` e as quatro tabelas): parâmetros, corpo e resposta iguais. Uma
+integração cadastrada com `/v2` continua funcionando; o padrão novo é `/v2New`.
+
+**A V3New não substitui a V2New.** Ela não tem produtos nem vendas: é outra
+parte da POS (pedidos do cardápio, fila de impressão, cashless, combos). E a
+documentação dela não serve para escrever o envio: todo `pedidos/*` e
+`poscardapio/*` traz a descrição e o exemplo de "Combos"/produto copiados, e
+**nenhum** traz o corpo da requisição — `pedidos/newPrint` inclusive. O schema
+publicado (`/developer/apis/<id>/schemas`) só tem as definições da V2.
+
+O que a integração faz com ela: o botão **Testar V3New (pedidos e impressão)**
+entra com as mesmas credenciais (token próprio, em `/v3New/auth/token`) e só
+**lê** `GET /poscardapio/lstPedidos` e `GET /prtcontrol/listPedidos`, guardando
+até 5 registros de cada resposta em `Integracao.amostras_v3` (campo "Última
+resposta da V3New" na tela). Um endpoint fora da assinatura não esconde o
+outro: o erro fica no resumo dele (`v3new.py`).
 
 | Para                    | Endpoint                         | Observação                              |
 | ----------------------- | -------------------------------- | --------------------------------------- |
@@ -42,6 +70,11 @@ caem no mesmo importador:
 - **Busca a cada 2 minutos** (`GET /sales`): funciona sem combinar nada com a
   POS. Ela relê sempre os últimos 15 minutos, e a venda já importada é
   reconhecida pelo `SaleID` e não entra de novo.
+
+**`SaleStatus`:** o schema diz "1 - Venda; 2 - ; 3 - ; 4 - ;". Só o 1 entra
+como pago; outro código fica com erro e o motivo, porque pode ser venda
+cancelada (`venda_pedido.py`). Sem o campo, a venda entra (o webhook é nosso e
+não o exige).
 
 Exemplo do que o webhook aceita (uma venda, ou uma lista delas):
 
@@ -183,17 +216,27 @@ criar outro. Depois disso manda tudo, mudado ou não. Duas travas:
 - **Cancelamento pelo webhook:** o cancelamento chega só pela busca
   (`/canceledSales`). O webhook recebe vendas; se a POS for avisar
   cancelamentos na hora, o formato precisa ser combinado.
-- **`SaleStatus`:** os códigos não são publicados. Se `/sales` trouxer vendas
-  canceladas misturadas (e não só em `/canceledSales`), elas entrariam como
-  pagas: confira com a primeira loja real.
+- **`SaleStatus` 2, 3 e 4:** sem descrição no schema. Hoje não entram como
+  pagas. Se algum deles for venda de verdade, inclua em `SITUACAO_DE_VENDA`.
 - **Webhook:** o formato e a autenticação precisam ser combinados com a POS
   Controle. O que está aqui é o contrato que nós oferecemos.
 - **Códigos das tabelas:** os padrões (`StatusID` 1/2, `ProductTypeID` 1) são
   palpites. Confira com o "Testar conexão" de cada loja.
 - **Imagem do produto:** não é enviada (`ImageBase64` vai vazio).
-- **API V3** (`/pedidos/*`, `/poscardapio/*`, `/prtcontrol/*`): a documentação
-  pública não traz os corpos. Se o cliente usar o cardápio da POS, estes
-  endpoints são o próximo passo.
+- **Envio para a V3New** (`/pedidos/newItem`, `/pedidos/newPrint`,
+  `/poscardapio/updPedidos`, `/prtcontrol/updPedidoST`): falta o formato. Dois
+  caminhos para obtê-lo, nesta ordem:
+  1. rodar **Testar V3New** numa loja real com pedidos: a resposta guardada
+     mostra os campos de um pedido como a POS os nomeia — ponto de partida,
+     não prova de que o `newItem`/`newPrint` recebe o mesmo formato;
+  2. pedir ao suporte da POS Controle, com estas perguntas: qual o corpo de
+     `POST /pedidos/newPrint` e de `POST /pedidos/newItem` (campos e exemplo);
+     o que o `newPrint` imprime e em qual impressora (por terminal? por setor?);
+     qual o identificador do pedido devolvido; o que `prtcontrol/updPedidoST`
+     recebe e quais status existem; e se a assinatura do portal inclui a V3New.
+
+  O ponto de encaixe é `v3new.py`: o envio entra ao lado de `ler_amostras`,
+  usando `Cliente(integracao, versao="v3New")`.
 
 ---
 
@@ -207,6 +250,7 @@ criar outro. Depois disso manda tudo, mudado ou não. Duas travas:
 | `catalogo_casar.py`                   | "Sincronizar": casa com o que já há na POS |
 | `formas_mapa.py`                      | formas de pagamento pelo nome ↔ id        |
 | `venda_cancelada.py`                  | cancelamento vindo de `/canceledSales`    |
+| `v3new.py`                            | V3New: leitura de pedidos e impressão     |
 | `venda_formato.py`                    | leitura do formato da venda               |
 | `venda_pedido.py`                     | venda → corpo da venda inteira, UUIDs     |
 | `venda_recebida.py`                   | importar, registrar erro, reprocessar     |

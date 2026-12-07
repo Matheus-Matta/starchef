@@ -423,7 +423,7 @@
               :maxlength="field.maxlength"
               :rows="field.rows || 4"
               auto-resize
-              :disabled="isView"
+              :disabled="isView || field.readonly"
               :class="['rpage__input', { 'p-invalid': !!fieldErrors[field.name] }]"
               @update:model-value="formData[field.name] = $event"
             />
