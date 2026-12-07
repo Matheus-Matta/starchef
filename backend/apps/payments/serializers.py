@@ -16,7 +16,7 @@ class PdvTerminalSerializer(TenantModelSerializer):
         # `installation_id` é a identidade da instalação: quem a define é o
         # próprio terminal, no primeiro contato. Aceitar reescrita pela API
         # permitiria "virar" outro terminal e herdar a sessão dele.
-        read_only_fields = [*AUDIT_READ_ONLY_FIELDS, "installation_id", "last_seen_at"]
+        read_only_fields = [*AUDIT_READ_ONLY_FIELDS, "installation_id", "last_seen_at", "public_key"]
 
 
 class CashStationSerializer(TenantModelSerializer):

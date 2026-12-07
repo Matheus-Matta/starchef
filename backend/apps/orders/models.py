@@ -206,11 +206,11 @@ class Order(TenantModel):
     AUTHORIZATION_CASH_PASSWORD = "cash_password"
     AUTHORIZATION_DELEGATED = "delegated"
     AUTHORIZATION_GRACE = "grace"
+    AUTHORIZATION_TERMINAL = "terminal"  # venda assinada pelo terminal (`venda_assinada.py`)
     AUTHORIZATION_CHOICES = [
-        (AUTHORIZATION_OWN, "Própria"),
-        (AUTHORIZATION_CASH_PASSWORD, "Senha do caixa"),
-        (AUTHORIZATION_DELEGATED, "Usuário autorizado"),
-        (AUTHORIZATION_GRACE, "Dentro da carência"),
+        (AUTHORIZATION_OWN, "Própria"), (AUTHORIZATION_CASH_PASSWORD, "Senha do caixa"),
+        (AUTHORIZATION_DELEGATED, "Usuário autorizado"), (AUTHORIZATION_GRACE, "Dentro da carência"),
+        (AUTHORIZATION_TERMINAL, "Venda assinada pelo terminal"),
     ]
     cancelled_at = models.DateTimeField(null=True, blank=True, db_index=True)
     cancelled_by = models.ForeignKey(

@@ -17,6 +17,7 @@ from apps.core.viewsets import BaseTenantViewSet
 from apps.core.access import is_tenant_admin
 from apps.core.permissions import effective_permission_codes
 from apps.menu.models import Product
+from apps.orders import cancelamento_no_caixa
 from apps.orders.discount_approval import PERMISSAO as DISCOUNT_PERMISSION
 from apps.orders.command_billing import attach_commands_to_order, detach_commands_from_order
 from apps.orders.create_with_item_payload import build_first_item_data
@@ -25,8 +26,7 @@ from apps.orders.models import Order, OrderBatch, OrderItem
 from apps.printers.models import ScaleReading
 from apps.orders.serializers import OrderBatchSerializer, OrderItemSerializer, OrderSerializer
 from apps.orders.services import (
-    add_order_item,
-    cancel_order,
+    add_order_item, cancel_order,
     close_order,
     comp_order_item,
     create_order,
@@ -544,7 +544,7 @@ class OrderViewSet(BaseTenantViewSet):
                 request.user,
                 reason=request.data.get("reason", ""),
                 offline_printed=bool(request.data.get("offline_printed")),
-                authorized=authorized,
+                authorized=authorized or cancelamento_no_caixa.liberado_no_caixa(request, order.restaurant),
                 authorized_by=authorizer,
             )
         except OrderItem.DoesNotExist:
