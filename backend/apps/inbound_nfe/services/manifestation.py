@@ -8,6 +8,7 @@ import xml.etree.ElementTree as ET
 from django.utils import timezone
 
 from apps.inbound_nfe.services.config_fiscal import config_da_nota
+from apps.inbound_nfe.services.tls_da_sefaz import ca_da_sefaz
 from apps.inbound_nfe.services.certificate import (
     get_certificate_objects,
     get_certificate_paths,
@@ -240,6 +241,7 @@ def manifest_nfe(
             data=soap_payload.encode('utf-8'),
             headers=headers,
             cert=(cert_path, key_path),
+            verify=ca_da_sefaz(),  # cadeia nova da Let's Encrypt: `tls_da_sefaz.py`
             timeout=30,
         )
         response.raise_for_status()

@@ -161,6 +161,9 @@ class ManifestationTestCase(TestCase):
         self.assertEqual(resp.event_cstat, "135")
         self.assertEqual(resp.protocol, "135260000999")
         self.assertTrue(mock_post.called)
+        # A SEFAZ AN usa a cadeia nova da Let's Encrypt (`tls_da_sefaz.py`).
+        from apps.inbound_nfe.services.tls_da_sefaz import ca_da_sefaz
+        self.assertEqual(mock_post.call_args.kwargs["verify"], ca_da_sefaz())
         self.assertTrue(mock_cleanup.called)
 
     @patch("apps.inbound_nfe.services.manifestation.manifest_nfe")
