@@ -12,6 +12,7 @@ class BulkJob(TenantBaseModel):
     ORDER_DELETE = "order_delete"
     INVOICE_RESEND = "invoice_resend"
     INVOICE_RECREATE = "invoice_recreate"
+    INVOICE_EMIT = "invoice_emit"
     INVOICE_XML_EXPORT = "invoice_xml_export"
     INBOUND_RECONCILE = "inbound_reconcile"
     INBOUND_XML_IMPORT = "inbound_xml_import"
@@ -21,6 +22,7 @@ class BulkJob(TenantBaseModel):
         (ORDER_DELETE, "Excluir pedidos"),
         (INVOICE_RESEND, "Reenviar NFC-e"),
         (INVOICE_RECREATE, "Recriar NFC-e"),
+        (INVOICE_EMIT, "Emitir NFC-e dos pedidos"),
         (INVOICE_XML_EXPORT, "Exportar XML das notas"),
         (INBOUND_RECONCILE, "Conciliar NF-e de entrada"),
         (INBOUND_XML_IMPORT, "Importar XML de entrada"),

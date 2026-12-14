@@ -93,4 +93,41 @@ describe("useDanfePrintQuestion", () => {
     expect(win.print).not.toHaveBeenCalled();
     expect(toast.add).toHaveBeenCalled();
   });
+
+  it("modo nunca emitir não pergunta, mesmo com a chave ligada", async () => {
+    const { danfe } = montar();
+    await danfe.oferecer(pedido, { ask_print_danfe: true, nfce_emission_mode: "never" });
+    expect(danfe.pergunta.value).toBeNull();
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it("modo ao imprimir pergunta sem nota e cancelar não emite nada", async () => {
+    const { danfe } = montar();
+    await danfe.oferecer(pedido, { ask_print_danfe: false, nfce_emission_mode: "on_print" });
+    expect(danfe.pergunta.value.summary).toContain("só é emitida se imprimir");
+    danfe.cancelar();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("modo ao imprimir: o Imprimir emite a nota e imprime o DANFE dela", async () => {
+    api.post
+      .mockResolvedValueOnce({ data: { id: "n9", printable: true, fiscal_state: "authorized" } })
+      .mockResolvedValueOnce({ data: { html: "<p>DANFE</p>" } });
+    const { danfe, win } = montar();
+    await danfe.oferecer(pedido, { nfce_emission_mode: "on_print" });
+    await danfe.imprimir();
+    expect(api.post).toHaveBeenNthCalledWith(1, "/invoices/emit/", { order: "p1" });
+    expect(api.post).toHaveBeenLastCalledWith("/invoices/n9/print/", {});
+    expect(win.print).toHaveBeenCalled();
+  });
+
+  it("modo ao imprimir: emissão recusada fecha a janela e mostra o motivo", async () => {
+    api.post.mockResolvedValueOnce({ data: { emitted: false, message: "Sem configuração fiscal" } });
+    const { danfe, win, toast } = montar();
+    await danfe.oferecer(pedido, { nfce_emission_mode: "on_print" });
+    await danfe.imprimir();
+    expect(win.close).toHaveBeenCalled();
+    expect(win.print).not.toHaveBeenCalled();
+    expect(toast.add).toHaveBeenCalledWith(expect.objectContaining({ detail: "Sem configuração fiscal" }));
+  });
 });

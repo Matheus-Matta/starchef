@@ -118,6 +118,16 @@ class OrderFilterSet(django_filters.FilterSet):
     opened_after = django_filters.DateFilter(field_name="opened_at", lookup_expr="date__gte")
     opened_before = django_filters.DateFilter(field_name="opened_at", lookup_expr="date__lte")
     payment_pending = django_filters.BooleanFilter(method="filter_payment_pending")
+    # Pago e sem NFC-e válida (nenhuma, ou a que deu erro): o alvo da emissão em lote.
+    sem_nfce = django_filters.BooleanFilter(method="filter_sem_nfce")
+
+    def filter_sem_nfce(self, queryset, name, value):
+        from apps.invoices.models import Invoice
+
+        if value is True:
+            return queryset.filter(status=Order.STATUS_PAID).filter(
+                Q(invoice__isnull=True) | Q(invoice__status__in=[Invoice.STATUS_ERROR, Invoice.STATUS_DRAFT]))
+        return queryset
 
     def filter_payment_pending(self, queryset, name, value):
         if value is True:
@@ -795,6 +805,18 @@ class OrderViewSet(BaseTenantViewSet):
 
         try:
             job = enqueue_order_delete(request, self.get_queryset())
+        except ValidationError as exc:
+            return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(queued_response(job), status=status.HTTP_202_ACCEPTED)
+
+    @action(detail=False, methods=["post"], url_path="bulk-emit-invoice")
+    def bulk_emit_invoice(self, request):
+        """Emite no worker a NFC-e dos pedidos pagos sem nota — `emissao_em_lote.py`."""
+        from apps.bulk_jobs.services import queued_response
+        from apps.invoices.emissao_em_lote import enfileirar
+
+        try:
+            job = enfileirar(request, self.get_queryset())
         except ValidationError as exc:
             return Response({"detail": exc.messages}, status=status.HTTP_400_BAD_REQUEST)
         return Response(queued_response(job), status=status.HTTP_202_ACCEPTED)

@@ -117,3 +117,19 @@ def test_comanda_paga_com_troco_sai_livre_e_com_uma_nota(
     comanda.refresh_from_db()
     assert comanda.status == Command.STATUS_FREE
     assert notas_do(corpo["id"]).count() == 1
+
+
+@pytest.mark.parametrize("modo", ["on_print", "never"])
+def test_venda_do_pdv_nasce_paga_mesmo_sem_nota(caixa, restaurant, produto, dinheiro, modo):
+    """No modo que não emite no pagamento, a venda é criada e quitada igual;
+    só a nota fica para depois (o "Imprimir" do PDV ou a emissão em lote)."""
+    restaurant.nfce_emission_mode = modo
+    restaurant.save(update_fields=["nfce_emission_mode"])
+    corpo = venda(restaurant, produto, dinheiro)
+
+    resposta = caixa.concluir(corpo)
+
+    assert resposta.status_code == 201, resposta.content
+    assert Order.all_objects.get(pk=corpo["id"]).status == Order.STATUS_PAID
+    assert not notas_do(corpo["id"]).exists()
+    assert _numero_usado(caixa.config) == 0

@@ -276,9 +276,17 @@
             </label>
 
             <div v-if="field.type === 'boolean'" class="rpage__switch-row">
-              <InputSwitch :id="`f-${field.name}`" v-model="formData[field.name]" :disabled="isView" />
+              <InputSwitch :id="`f-${field.name}`" v-model="formData[field.name]" :disabled="isView || valorTravado(field, formData) !== undefined" />
               <span class="rpage__switch-label">{{ formData[field.name] ? "Ativo" : "Inativo" }}</span>
             </div>
+
+            <RadioGroupField
+              v-else-if="field.type === 'radio'"
+              :id="`f-${field.name}`"
+              v-model="formData[field.name]"
+              :options="field.options"
+              :disabled="isView"
+            />
 
             <Dropdown
               v-else-if="field.type === 'dropdown'"
@@ -987,6 +995,8 @@ import InvoiceFiscalActions from "../components/fiscal/InvoiceFiscalActions.vue"
 import SmartTefActions from "../components/smarttef/SmartTefActions.vue";
 import PermissionAccordion from "../components/form/PermissionAccordion.vue";
 import ImageUploadField from "../components/form/ImageUploadField.vue";
+import RadioGroupField from "../components/form/RadioGroupField.vue";
+import { useCamposTravados, valorTravado } from "../composables/useCamposTravados";
 import ResourceDetailField from "../components/data/ResourceDetailField.vue";
 import { useResourceForm } from "../composables/useResourceForm";
 import { useAuthStore } from "../stores/auth";
@@ -1104,6 +1114,8 @@ const effectiveMode = computed(() => (props.mode === "view" && localEdit.value ?
 const service = new ResourceService({ endpoint: props.endpoint, globalScope: props.globalScope });
 const { isCreate, isEdit, isView, record, formData, fetching, fetchError, saving, saveError, fieldErrors, remoteOptions, reset, fetchRecord, save, loadRemoteOptions } =
   useResourceForm({ service, formFields: visibleFormFields.value, mode: effectiveMode, recordId, sharedAcrossRestaurants: props.sharedAcrossRestaurants });
+
+useCamposTravados(visibleFormFields, formData);
 
 if (props.mode === "create" && props.endpoint === "/menu/recipes/" && route.query.product) {
   formData.product = String(route.query.product);

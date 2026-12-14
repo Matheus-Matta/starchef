@@ -55,6 +55,7 @@ from apps.invoices.providers import (
     get_provider,
 )
 from apps.orders.models import Order, OrderItem
+from apps.restaurants.emissao_da_nota import motivo_para_nao_emitir_no_pagamento
 
 
 # Por que uma nota `pending` ainda nao esta autorizada. Fica em
@@ -1602,7 +1603,8 @@ def issue_invoice_for_paid_order(order, *, user=None, auto_print=True):
     logger = logging.getLogger(__name__)
     invoice = None
     with tenant_context(order.account):
-        reason = fiscal_emission_skipped_reason(order)
+        # O modo do restaurante so vale no automatico (`emissao_da_nota.py`).
+        reason = motivo_para_nao_emitir_no_pagamento(order) or fiscal_emission_skipped_reason(order)
         if reason:
             logger.info("Nota automatica dispensada para o pedido %s: %s", order.id, reason)
         else:

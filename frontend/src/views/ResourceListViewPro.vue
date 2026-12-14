@@ -2771,7 +2771,7 @@ const advancedFilterFields = computed(() => {
     let field = fields.find((candidate) => candidate.name === name);
     if (!field) {
       const column = props.columns.find((candidate) => candidate.key === name);
-      field = { name, label: column?.label || name, options: [] };
+      field = { name, label: quick.fieldLabel || column?.label || name, options: [] };
       fields.push(field);
     }
     field.options ||= [];

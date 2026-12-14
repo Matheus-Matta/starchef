@@ -330,9 +330,42 @@ PDV desktop e app mandam `X-Terminal-Id` também quando desviam para a nuvem. O
 mesmo comprovante é reimpresso por `POST /orders/{id}/print/` com
 `job_type=order_cancellation`, com a chave ligada ou não.
 
+`nfce_emission_mode` (padrão `always`, sincronizado; regras em
+`apps/restaurants/emissao_da_nota.py`) diz QUANDO a NFC-e sai:
+
+| Modo | No pagamento (`issue_invoice_for_paid_order`) | No PDV |
+| --- | --- | --- |
+| `always` — Sempre emitir | emite (comportamento antigo) | pergunta só se `ask_print_danfe` |
+| `on_print` — Emitir ao confirmar a impressão | NÃO emite | pergunta sempre; o "Imprimir" chama `/invoices/emit/` |
+| `never` — Nunca emitir | NÃO emite | não pergunta nem emite |
+
+O modo vale só para o caminho AUTOMÁTICO (sinal `order_fully_paid` e a varredura
+`emitir_pagos_sem_nota`, que filtra `restaurant__nfce_emission_mode=always` para os
+pedidos sem nota de propósito não ocuparem as vagas dela). `/invoices/emit/`
+emite em qualquer modo: é a chamada do "Imprimir" e do botão "Emitir NFC-e" do
+pedido. O serializer do restaurante força `ask_print_danfe=True` no `on_print`: é a
+pergunta que emite. Vendas que não passam por pergunta nenhuma (app do garçom,
+integrações) ficam SEM nota nos modos `on_print` e `never` — emita pelo pedido
+ou em lote. A venda nasce paga igual em qualquer modo: a nota nunca é condição
+para o pedido existir.
+
+**Emissão em lote** (`apps/invoices/emissao_em_lote.py`): `POST
+/orders/bulk-emit-invoice/ {ids}` (1 a 100 pedidos) só enfileira um `BulkJob`
+`invoice_emit` — a requisição confere os pedidos visíveis numa consulta e
+responde 202; a SEFAZ roda no worker e o resultado chega pelo sino. Por pedido:
+não pago = falha; nota `pending`/`issued` = pulado (`skipped_issued`, nunca uma
+segunda nota); nota cancelada = falha; nota com `error`/`draft` é emitida de
+novo (mesmo número, `numero_desta_emissao`); sem configuração fiscal = falha
+com o motivo. Vale em qualquer modo de emissão. A nota sai marcada com
+`terminal_prints`: a autorização que chega depois não solta DANFE sozinho na
+impressora da loja — venda antiga se imprime pelo pedido. O filtro
+`?sem_nfce=true` da lista de pedidos traz os pagos sem nota válida (nenhuma, ou
+em `error`/`draft`).
+
 `ask_print_danfe` (padrão desligado, sincronizado): ligado, o PDV desktop e o PDV web
 PERGUNTAM "Imprimir a NFC-e?" ao concluir a venda (ENTER imprime; ESC, Cancelar ou
-clique fora cancelam). A nota é emitida sempre — a chave decide só o papel. No
+clique fora cancelam). No modo `always` a nota é emitida sempre — a chave decide só
+o papel; no `on_print` a resposta decide também a emissão. No
 desktop a pergunta sai JUNTO com a venda, antes da emissão, e a resposta fica
 gravada por pedido no terminal; no web, só para nota autorizada ou a caminho
 (`processing`/`awaiting_transmission`). A resposta "Imprimir" dada antes da
@@ -362,10 +395,32 @@ Estoque: `/stock/positions/` aceita `supplier`, `category` (categoria dos produt
 
 Notas de entrada: EAN da nota igual ao `ean`/`gtin` de UM produto vincula sozinho (antes 0,95, abaixo do corte de 1,0); `SEM GTIN` e códigos inválidos não casam. O casamento roda em `tenant_context` da conta — na importação em segundo plano ninguém abria o contexto e nada era achado. O vínculo manual grava o EAN no produto que não tem nenhum (sem sobrescrever e sem colidir com o `ean` único da conta). A importação acha o fornecedor (`stock.Supplier`) pelo CNPJ/CPF do emitente (só dígitos) ou o cria com razão social, fantasia, IE, telefone e endereço (`apps/inbound_nfe/services/suppliers.py`); existente só ganha os campos vazios.
 
+TLS da SEFAZ nacional (`apps/inbound_nfe/services/tls_da_sefaz.py`): desde 2026
+`www.nfe.fazenda.gov.br`/`hom.nfe.fazenda.gov.br` (RecepcaoEvento, a manifestação)
+usam Let's Encrypt na cadeia "Gen Y" (YR2 → ISRG Root YR), que o `certifi` ainda não
+tem — toda manifestação falhava com `CERTIFICATE_VERIFY_FAILED unable to get local
+issuer certificate`, com o A1 da loja válido. As chamadas à SEFAZ AN
+(`manifestation.py`, `sefaz_client.py`) passam `verify=ca_da_sefaz()`: o `certifi`
+mais a "Root YR assinada pela ISRG Root X1" (`apps/inbound_nfe/certs/`), publicada
+pela Let's Encrypt — a cadeia fecha na X1, que já é confiada; nenhuma raiz nova. Nunca
+resolva com `verify=False`: o A1 da loja iria para qualquer servidor que se passasse
+pela SEFAZ.
+
+A consulta de situação por UF (`status_query.py`) também passa `verify=ca_da_sefaz()`.
+As SEFAZ estaduais (SP, GO, MS, MT, AM, BA, PR, RS, SVRS) usam certificado ICP-Brasil, que
+fecha na "Autoridade Certificadora Raiz Brasileira v10" do ITI — fora do `certifi`, e
+por isso o código andava com `verify=False`. O pacote traz as raízes ICP-Brasil v5, v10,
+v11 e v12 (`certs/icp-brasil-raiz-*.pem`, de acraiz.icpbrasil.gov.br), valendo só para
+as chamadas à SEFAZ. A impressão digital da v10 está fixada no teste. Testando sem o A1,
+GO, MT, AM, PR e MG devolvem um alerta TLS do próprio servidor ("bad certificate",
+"handshake failure"): é a SEFAZ pedindo o certificado do cliente, não falha de
+verificação nossa. As URLs de PR (`nfe.sefa.pr.gov.br`) e RS (`nfe.sefazrs.rs.gov.br`)
+estavam com domínio inexistente e foram corrigidas.
+
 `POST /api/v1/imports/` (`apps/imports`): importação de planilha em segundo plano. Recebe `{endpoint, key, rows}`, responde 202 e o Celery processa cada linha pela **mesma view** da tela (`APIRequestFactory` autenticada como quem pediu: validação, permissões e restaurante de `X-Restaurant-ID` iguais). Atualiza pela chave (sem diferenciar maiúsculas) e cria o resto; erro numa linha não para as outras; o resultado vai pelo sino (`notify`). `GET /imports/{id}/` mostra o andamento só a quem pediu. `ImportJob` não sincroniza (`decisions.py`): o que ele grava sincroniza pelos próprios models.
 
 - `POST /api/v1/orders/{id}/checkout/` grava desconto, taxa, CPF e cupom e recalcula o total **sem avançar o pedido** (`close_order(marcar_aguardando=False)`); quem avança é o primeiro recebimento, e cancelar o último devolve o pedido a `open`. O `/close/` segue marcando `awaiting_payment` para o PDV desktop e o app. Ver `docs/FLUXO_PAGAMENTO_EMISSAO_FISCAL.md` §2.
-- `POST /api/v1/commands/bulk-reset/` recebe todo o lote em uma requisição, responde `202` e o worker zera as comandas sem apagar histórico (`apps/restaurants/command_reset.py`); `GET /api/v1/commands/{id}/history/` devolve a linha do tempo do cartão (`command_history.py`). O mesmo contrato assíncrono vale para `orders/bulk-cancel/`, `orders/bulk-delete/`, `invoices/bulk-resend/`, `inbound-nfe/reconcile-status/` e `inbound-nfe/upload-xml/`. Ver `docs/CONTA_AGRUPADA_COMANDAS.md`.
+- `POST /api/v1/commands/bulk-reset/` recebe todo o lote em uma requisição, responde `202` e o worker zera as comandas sem apagar histórico (`apps/restaurants/command_reset.py`); `GET /api/v1/commands/{id}/history/` devolve a linha do tempo do cartão (`command_history.py`). O mesmo contrato assíncrono vale para `orders/bulk-cancel/`, `orders/bulk-delete/`, `invoices/bulk-resend/`, `orders/bulk-emit-invoice/`, `inbound-nfe/reconcile-status/` e `inbound-nfe/upload-xml/`. Ver `docs/CONTA_AGRUPADA_COMANDAS.md`.
 - `POST /api/v1/orders/submit/` materializa a venda completa em uma transação: pedido, todos os itens e comandas. A retaguarda usa essa porta para não fazer uma requisição por item. A transferência de todas as comandas entre mesas e as ações coletivas de patrimônio também usam `bulk_update`/`bulk_create` com os sinais de sincronização preservados.
 - `Restaurant.cash_closing_tolerance` (padrão R$ 0,50, 0–100, espelhada na filial): diferença de gaveta até a margem, em falta ou sobra, fecha o caixa sem aprovação; acima, `pending_manager_approval`. Esperado, contado e diferença ficam gravados como são.
 - `POST /api/v1/cash-register/{id}/force-release/` é a recuperação administrativa de uma sessão presa a uma máquina indisponível. Somente o administrador da conta pode usá-la e a justificativa é obrigatória. A sessão e os lançamentos ainda pendentes são cancelados, o caixa fica livre e o evento é auditado; nenhum valor de conferência da gaveta é inventado.

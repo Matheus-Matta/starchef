@@ -6,6 +6,7 @@ from rest_framework import serializers
 from apps.core.serializers import AUDIT_READ_ONLY_FIELDS, TenantModelSerializer
 from apps.images.serializers import LogoImageMixin
 from apps.orders.serializers_metafields import MetafieldsField
+from apps.restaurants.emissao_da_nota import ligar_pergunta_se_emite_ao_imprimir
 from apps.restaurants.linhas_da_comanda import validar_linhas_da_comanda
 
 from apps.restaurants.models import (
@@ -60,6 +61,10 @@ class RestaurantSerializer(LogoImageMixin, TenantModelSerializer):
         model = Restaurant
         fields = "__all__"
         read_only_fields = AUDIT_READ_ONLY_FIELDS
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        return ligar_pergunta_se_emite_ao_imprimir(attrs, self.instance)
 
     def validate_linhas_da_comanda(self, value):
         return validar_linhas_da_comanda(value)

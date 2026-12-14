@@ -16,8 +16,9 @@ mixin _PaidReceiptSection on _HomePageShared {
   Future<void> _load();
   Future<bool> _decidirDanfe(
     Map<String, dynamic> order,
-    Future<String?> salePrinter,
-  );
+    Future<String?> salePrinter, {
+    bool emiteAoImprimir,
+  });
   Future<void> _emitFiscalInvoice(
     Map<String, dynamic> order, {
     bool silentIfUnconfigured,
@@ -37,6 +38,8 @@ mixin _PaidReceiptSection on _HomePageShared {
     // depois dali `registeredPayments` está vazia, e o recibo sairia sem a
     // gaveta justamente na venda que a justifica.
     final paidInCash = registeredPayments.any(_PaymentSection._isCashPayment);
+    // QUANDO a nota sai é do restaurante (`modo_de_emissao_da_nota.dart`).
+    final modo = ModoDeEmissao.doRestaurante(selectedRestaurant);
     final customer = selectedCustomer == null
         ? null
         : Map<String, dynamic>.from(selectedCustomer!);
@@ -47,16 +50,24 @@ mixin _PaidReceiptSection on _HomePageShared {
           _printSaleReceipt(paidOrder, printer, paidInCash: paidInCash),
       // "Imprimir a NFC-e?" sai já, com a próxima venda liberada; a nota
       // segue em segundo plano levando a resposta (`paid_order_follow_ups`).
-      askDanfe: selectedRestaurant?['ask_print_danfe'] == true
-          ? (printer) => _decidirDanfe(paidOrder, printer)
+      askDanfe: modo.pergunta(selectedRestaurant)
+          ? (printer) => _decidirDanfe(
+              paidOrder,
+              printer,
+              emiteAoImprimir: modo == ModoDeEmissao.aoImprimir,
+            )
           : null,
-      emitInvoice: (printer, danfe) => _emitFiscalInvoice(
-        paidOrder,
-        customer: customer,
-        salePrinter: printer,
+      emitInvoice: (printer, danfe) => emitirConformeOModo(
+        modo: modo,
         danfe: danfe,
-        silentIfUnconfigured: true,
-        automatic: true,
+        emitir: () => _emitFiscalInvoice(
+          paidOrder,
+          customer: customer,
+          salePrinter: printer,
+          danfe: danfe,
+          silentIfUnconfigured: true,
+          automatic: true,
+        ),
       ),
       refreshCatalog: _load,
       autoPrintReceipt: selectedRestaurant?['auto_print_receipt'] != false,

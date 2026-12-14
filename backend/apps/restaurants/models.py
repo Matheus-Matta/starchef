@@ -6,6 +6,7 @@ from django.core.validators import MinValueValidator
 from django.db import models
 
 from apps.core.models import TenantBaseModel, TenantModel
+from apps.restaurants import emissao_da_nota
 
 
 class Restaurant(TenantBaseModel):
@@ -88,6 +89,11 @@ class Restaurant(TenantBaseModel):
     # o papel (cliente que não quer o cupom). Nasce desligado: ligado por
     # padrão, toda loja passaria a ver um modal novo no dia do deploy.
     ask_print_danfe = models.BooleanField(default=False)
+    # QUANDO a NFC-e é emitida: sempre no pagamento, só quando o PDV confirma
+    # a impressão, ou nunca automática. Regras em `emissao_da_nota.py`.
+    nfce_emission_mode = models.CharField(
+        max_length=12, choices=emissao_da_nota.MODOS, default=emissao_da_nota.SEMPRE
+    )
     # Comprovante do pedido CANCELADO. Nasce desligado: papel novo saindo sem
     # ninguém ter pedido é desperdício e confusão no balcão.
     print_cancellation_receipt = models.BooleanField(default=False)

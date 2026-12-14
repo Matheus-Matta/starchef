@@ -92,6 +92,7 @@ import 'pdv_settings_menu_dialog.dart';
 import 'fiscal_refusal_visibility.dart';
 import 'orders_date_range_menu.dart';
 import 'product_catalog_panel.dart';
+import 'modo_de_emissao_da_nota.dart';
 import 'paid_order_follow_ups.dart';
 import 'calculo_do_total.dart';
 import 'coupon_suggestions.dart';
