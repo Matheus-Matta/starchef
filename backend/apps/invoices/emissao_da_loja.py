@@ -151,6 +151,7 @@ def emitir_pagos_sem_nota():
         return 0
     from apps.invoices.services import issue_invoice_for_paid_order
     from apps.orders.models import Order
+    from apps.restaurants.emissao_da_nota import SEMPRE
 
     limite = timezone.now() - JANELA
     from django.db.models import Q
@@ -164,9 +165,12 @@ def emitir_pagos_sem_nota():
     # Com os dois pontos emitindo, a venda feita na nuvem é da nuvem: ela chega
     # aqui paga e ainda sem nota (a nota vem atrás), e varrê-la daria duas.
     nuvem_emite = configs.filter(cloud_emission=True).values_list("restaurant_id", flat=True)
+    # No "ao imprimir"/"nunca" a venda fica sem nota DE PROPÓSITO: sem o filtro
+    # do modo, ela ocupava as cem vagas e a que devia ter nota não entrava.
     pendentes = Order.all_objects.filter(
         restaurant_id__in=list(contas), status=Order.STATUS_PAID,
         updated_at__gte=limite, invoice__isnull=True,
+        restaurant__nfce_emission_mode=SEMPRE,
     ).exclude(
         Q(restaurant_id__in=list(nuvem_emite)) & Q(sequence__gte=PRIMEIRO_NUMERO_DA_NUVEM),
     ).select_related("account", "restaurant", "branch")[:100]

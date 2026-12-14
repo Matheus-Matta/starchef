@@ -215,10 +215,12 @@ mixin _FiscalSection on _HomePageShared {
   /// o registro que diz depois qual era para imprimir e qual não era.
   Future<bool> _decidirDanfe(
     Map<String, dynamic> order,
-    Future<String?> salePrinter,
-  ) async {
+    Future<String?> salePrinter, {
+    bool emiteAoImprimir = false,
+  }) async {
+    final aviso = emiteAoImprimir ? avisoDeEmissaoAoImprimir : '';
     final imprimir = await _askPrintDanfe(
-      'Pedido #${order['sequence'] ?? ''}',
+      'Pedido #${order['sequence'] ?? ''}$aviso',
       salePrinter,
     );
     unawaited(

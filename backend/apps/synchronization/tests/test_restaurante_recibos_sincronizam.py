@@ -37,3 +37,14 @@ def test_pergunta_do_danfe_vai_no_payload_e_nasce_desligada(restaurant):
     payload = serialize(restaurant, registry.require("restaurant"))
 
     assert payload["ask_print_danfe"] is True
+
+
+def test_modo_de_emissao_da_nota_vai_no_payload(restaurant):
+    """Sem o campo no payload, a loja seguiria emitindo no pagamento depois de
+    o painel da nuvem mudar para "ao confirmar a impressão"."""
+    restaurant.nfce_emission_mode = "on_print"
+    restaurant.save(update_fields=["nfce_emission_mode"])
+
+    payload = serialize(restaurant, registry.require("restaurant"))
+
+    assert payload["nfce_emission_mode"] == "on_print"

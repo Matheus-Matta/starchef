@@ -87,6 +87,9 @@ def _handler(job):
     if job.action == BulkJob.INVOICE_RECREATE:
         from apps.invoices.bulk import run_invoice_recreate_job
         return run_invoice_recreate_job
+    if job.action == BulkJob.INVOICE_EMIT:
+        from apps.invoices.emissao_em_lote import run_invoice_emit_job
+        return run_invoice_emit_job
     if job.action == BulkJob.INVOICE_XML_EXPORT:
         from apps.invoices.exportacao_xml import run_xml_export_job
         return run_xml_export_job
@@ -148,6 +151,9 @@ def _summary(job):
         return "Importação de XML concluída", body, bool(failed), "/inbound-nfe"
     if job.action == BulkJob.INVOICE_XML_EXPORT:
         from apps.invoices.exportacao_xml import resumo
+        return resumo(job)
+    if job.action == BulkJob.INVOICE_EMIT:
+        from apps.invoices.emissao_em_lote import resumo
         return resumo(job)
     if job.action == BulkJob.INVOICE_RECREATE:
         failed = result.get("failed", 0)

@@ -119,6 +119,14 @@ export const resources = [
         { key: "cancel", label: "Cancelar pedidos", icon: "pi pi-times-circle", type: "order-bulk-cancel", idField: "id" },
         // Só sai o que não tem nota nem pagamento; o resto é venda e se cancela.
         { key: "delete", label: "Excluir pedidos", icon: "pi pi-trash", type: "order-bulk-delete" },
+        // A NFC-e das vendas que ficaram sem nota, emitida no worker
+        // (`backend/apps/invoices/emissao_em_lote.py`). Pedido com nota é pulado.
+        {
+          key: "emit-invoices", label: "Emitir NFC-e", icon: "pi pi-file-check", type: "invoice-bulk-emit",
+          endpoint: "/orders/bulk-emit-invoice/", confirmHeader: "Emitir NFC-e em lote",
+          confirmMessage: "Emitir a NFC-e dos pedidos selecionados? Pedidos que já têm nota são ignorados, e o DANFE não sai sozinho na impressora.",
+          acceptLabel: "Emitir", errorSummary: "Não foi possível emitir as notas",
+        },
       ],
       // Ação primária do cabeçalho — Pedidos são criados no PDV.
       primaryAction: { label: "Novo pedido", icon: "pi pi-plus", route: "pdv" },
@@ -130,6 +138,8 @@ export const resources = [
         { key: "partial", label: "Pagamento parcial", filter: { payment_status: "partial" } },
         { key: "paid", label: "Pagos", filter: { payment_status: "paid" } },
         { key: "refunded", label: "Estornados", filter: { payment_status: "refunded" } },
+        // Pago sem NFC-e válida: o alvo do "Emitir NFC-e" em lote.
+        { key: "sem-nfce", label: "Pagos sem NFC-e", fieldLabel: "NFC-e", filter: { sem_nfce: true } },
       ],
     },
     columns: [
@@ -1044,7 +1054,13 @@ export const resources = [
       { name: "item_cancel_window_seconds", label: "Prazo para cancelar item na produção (segundos)", type: "number", default: 0, min: 0, max: 3600, section: "Operacao", hint: "Conta DEPOIS que o item chega à cozinha. Passado o prazo, cancelar o item exige autorização de um supervisor. 0 desliga." },
       { name: "pdv_layout", label: "Layout do PDV", type: "dropdown", options: [{ label: "Restaurante", value: "restaurant" }, { label: "Mercado", value: "market" }], default: "restaurant", section: "Operacao", hint: "A tela de venda do StarChef Desktop. Restaurante: produtos em cartões, escolhidos com as setas e o Espaço. Mercado: frente de caixa com leitor de código e lista de itens. Muda ao abrir o PDV ou em segundos com ele aberto." },
       { name: "auto_print_receipt", label: "Imprimir recibo automaticamente ao concluir a venda", type: "boolean", default: true, section: "Impressão", hint: "Desligado, o PDV não imprime o recibo sozinho. O botão Imprimir recibo continua funcionando." },
-      { name: "ask_print_danfe", label: "Perguntar antes de imprimir a NFC-e", type: "boolean", default: false, section: "Impressão", hint: "Ligado, ao concluir a venda o PDV pergunta se imprime o DANFE (ENTER imprime, ESC cancela). A nota é emitida sempre; só o papel depende da resposta." },
+      // QUANDO a NFC-e sai (`backend/apps/restaurants/emissao_da_nota.py`).
+      { name: "nfce_emission_mode", label: "Emissão da NFC-e", type: "radio", default: "always", section: "Impressão", full: true, options: [
+        { value: "always", label: "Sempre emitir", hint: "A nota é emitida sozinha ao concluir a venda." },
+        { value: "on_print", label: "Emitir ao confirmar a impressão", hint: "O PDV pergunta se imprime a NFC-e: só o \"Imprimir\" emite. Cancelar deixa a venda sem nota. Liga a pergunta abaixo." },
+        { value: "never", label: "Nunca emitir", hint: "Nenhuma nota sai sozinha. Dá para emitir pelo botão Emitir NFC-e do pedido." },
+      ] },
+      { name: "ask_print_danfe", label: "Perguntar antes de imprimir a NFC-e", type: "boolean", default: false, section: "Impressão", travadoPor: { campo: "nfce_emission_mode", valores: ["on_print"], valor: true }, hint: "Ligado, ao concluir a venda o PDV pergunta se imprime o DANFE (ENTER imprime, ESC cancela). No modo \"Sempre emitir\" só o papel depende da resposta; no \"Emitir ao confirmar a impressão\" ela fica sempre ligada." },
       { name: "print_cancellation_receipt", label: "Imprimir comprovante ao cancelar pedido", type: "boolean", default: false, section: "Impressão", hint: "Ligado, cancelar um pedido imprime o comprovante com itens, valor, motivo e quem autorizou. Pedido vazio descartado não imprime." },
       { name: "quick_scale_command_timeout_seconds", label: "Tempo para ler comanda na Balança Rápida (segundos)", type: "number", default: 45, min: 10, max: 600, section: "Balança Rápida", hint: "Prazo compartilhado por todos os terminais do restaurante. Ao vencer, a pesagem é cancelada." },
       { name: "quick_scale_stability_seconds", label: "Tempo de estabilização da Balança Rápida (segundos)", type: "number", default: 3, min: 1, max: 30, section: "Balança Rápida", hint: "Quanto tempo o peso deve permanecer dentro da tolerância antes de ser aceito. Vale para todas as balanças e terminais deste restaurante." },
