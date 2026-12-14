@@ -8,7 +8,6 @@ import logging
 from typing import Dict, Any
 from datetime import datetime
 import requests
-import urllib3
 import xml.etree.ElementTree as ET
 from django.utils import timezone
 
@@ -16,11 +15,9 @@ from apps.inbound_nfe.models import InboundNFe
 from apps.inbound_nfe.services.certificate import get_certificate_paths, cleanup_temp_files
 from apps.inbound_nfe.services.config_fiscal import config_da_nota
 from apps.inbound_nfe.services.cancellation import apply_cancellation
+from apps.inbound_nfe.services.tls_da_sefaz import ca_da_sefaz
 
 logger = logging.getLogger(__name__)
-
-# Suprimir avisos de SSL em consultas SEFAZ que utilizam AC Raiz Brasileira
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
 # Tabela de WebServices de Consulta de Situação por UF / Autorizador
 URLS_CONSULTA = {
@@ -41,13 +38,13 @@ URLS_CONSULTA = {
     },
     # PR
     "41": {
-        "production": "https://nfe.fazenda.pr.gov.br/nfe/NFeConsultaProtocolo4",
-        "homologation": "https://homologacao.nfe.fazenda.pr.gov.br/nfe/NFeConsultaProtocolo4",
+        "production": "https://nfe.sefa.pr.gov.br/nfe/NFeConsultaProtocolo4",
+        "homologation": "https://homologacao.nfe.sefa.pr.gov.br/nfe/NFeConsultaProtocolo4",
     },
     # RS
     "43": {
-        "production": "https://nfe.sefaz.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
-        "homologation": "https://nfe-homologacao.sefaz.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+        "production": "https://nfe.sefazrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
+        "homologation": "https://nfe-homologacao.sefazrs.rs.gov.br/ws/NfeConsulta/NfeConsulta4.asmx",
     },
     # BA
     "29": {
@@ -149,7 +146,8 @@ def query_nfe_status_sefaz(invoice: InboundNFe, actor=None) -> Dict[str, Any]:
             data=payload.encode("utf-8"),
             headers=headers,
             cert=(cert_path, key_path),
-            verify=False,
+            # As estaduais usam ICP-Brasil, que o pacote traz (tls_da_sefaz.py).
+            verify=ca_da_sefaz(),
             timeout=30,
         )
         response.raise_for_status()

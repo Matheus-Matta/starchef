@@ -3,6 +3,8 @@ from typing import Optional
 from datetime import datetime
 from dataclasses import dataclass, field
 from apps.inbound_nfe.services.certificate import get_certificate_paths, cleanup_temp_files
+# A SEFAZ AN trocou a cadeia do certificado: `tls_da_sefaz.py`.
+from apps.inbound_nfe.services.tls_da_sefaz import ca_da_sefaz
 import xml.etree.ElementTree as ET
 import base64
 import gzip
@@ -83,6 +85,7 @@ class NFeDistribuicaoClient:
                 data=payload,
                 headers=headers,
                 cert=(cert_path, key_path),
+                verify=ca_da_sefaz(),
                 timeout=30
             )
 
@@ -138,6 +141,7 @@ class NFeDistribuicaoClient:
                 data=payload,
                 headers=headers,
                 cert=(cert_path, key_path),
+                verify=ca_da_sefaz(),
                 timeout=30
             )
 
@@ -194,6 +198,7 @@ class NFeDistribuicaoClient:
                 data=payload,
                 headers=headers,
                 cert=(cert_path, key_path),
+                verify=ca_da_sefaz(),
                 timeout=30
             )
 
