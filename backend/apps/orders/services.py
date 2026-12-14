@@ -56,8 +56,8 @@ def create_order(*, restaurant, order_type, user, branch=None, responsible_user=
     account = restaurant.account
 
     with tenant_context(account):
-        # Compatibilidade interna para importar histórico e gerar bases demo.
-        # A API e as interfaces não expõem mais este tipo de abertura.
+        # Pedido de mesa sem comanda: só o PDV abre, pela venda inteira (`pedido_de_mesa.py`);
+        # o CRUD de pedidos recusa (`validate_order_type`). Também importa histórico e bases demo.
         if order_type == Order.TYPE_TABLE and kwargs.get("table"):
             table = Table.objects.select_for_update().get(pk=kwargs["table"].pk)
             if table.status == Table.STATUS_OCCUPIED and not table.current_order_id:

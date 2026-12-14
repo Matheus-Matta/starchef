@@ -72,11 +72,9 @@ class PdvTerminal(TenantBaseModel):
         related_name="pdv_terminals",
         on_delete=models.PROTECT,
     )
-    installation_id = models.CharField(
-        max_length=120,
-        db_index=True,
-        help_text="UUID da instalacao, gerado e persistido pelo proprio terminal.",
-    )
+    installation_id = models.CharField(max_length=120, db_index=True,
+                                       help_text="UUID da instalacao, gerado e persistido pelo proprio terminal.")
+    public_key = models.CharField(max_length=64, blank=True, default="", help_text="Ed25519 (base64) que assina as vendas.")
     name = models.CharField(max_length=120, blank=True, help_text='Nome amigavel, ex.: "Balcao 01".')
     device_type = models.CharField(max_length=16, choices=TYPE_CHOICES, default=TYPE_DESKTOP)
     role = models.CharField(max_length=16, choices=ROLE_CHOICES, default=ROLE_SECONDARY)

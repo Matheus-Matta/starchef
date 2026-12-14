@@ -7,7 +7,7 @@ from apps.orders.models import OrderItem, OrderItemAddon
 from apps.orders.venda_inteira_partes import leitura_da_balanca
 
 
-def lancar_itens(pedido, user, linhas):
+def lancar_itens(pedido, user, linhas, precos_do_terminal=False):
     """Os itens da venda, validados EM LOTE.
 
     Item a item eram ~19 idas ao banco por linha (o item já existe? o
@@ -59,6 +59,10 @@ def lancar_itens(pedido, user, linhas):
             weight_kg=linha.get("weight_kg"), expected_unit_price=linha.get("expected_unit_price"),
             metafields=linha.get("metafields"), recalcular=False, lote=True,
         ))
+    if precos_do_terminal:
+        from apps.orders import preco_do_terminal
+
+        preco_do_terminal.aplicar(pedido, user, list(zip(montados, [linha for _, linha in novos], strict=True)))
     # Todos de uma vez (`core/lote.py`): eram uma gravação por item e outra
     # por adicional, cada uma com a sua captura.
     criar_em_lote(OrderItem, montados)

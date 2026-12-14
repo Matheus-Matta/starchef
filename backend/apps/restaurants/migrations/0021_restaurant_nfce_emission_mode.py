@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('restaurants', '0019_cancelar_sem_senha'),
+        ('restaurants', '0020_restaurant_pdv_layout'),
     ]
 
     operations = [

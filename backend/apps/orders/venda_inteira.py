@@ -30,10 +30,11 @@ from apps.orders.venda_inteira_itens import lancar_itens
 from apps.synchronization.services import outbox_lote
 from apps.core.tenant import tenant_context
 from apps.orders.conflitos import ConflitoComDestino
+from apps.orders import pedido_de_mesa, preco_do_terminal, venda_assinada
 from apps.orders.models import Order, OrderItem
-from apps.orders.venda_inteira_partes import conferir_total, receber
+from apps.orders.venda_inteira_partes import receber
 
-TIPOS = {Order.TYPE_COUNTER, Order.TYPE_COMMAND, Order.TYPE_DELIVERY, Order.TYPE_TAKEAWAY}
+TIPOS = {Order.TYPE_COUNTER, Order.TYPE_COMMAND, Order.TYPE_DELIVERY, Order.TYPE_TAKEAWAY, Order.TYPE_TABLE}
 
 
 class VendaEmConflito(Exception):
@@ -62,12 +63,13 @@ def _conferir_formato(dados):
 
 
 def executar(*, restaurant, user, dados, responder, simular=False, terminal=None,
-             installation_id="", autorizar_desconto=None, sem_gaveta=False):
+             installation_id="", autorizar_desconto=None, assinada=False, sem_gaveta=False):
     """Grava (ou simula) a venda e devolve `responder(pedido, recebimentos, nova)`.
 
     `responder` roda DENTRO da transação: na simulação é a única chance de ler
-    o pedido antes de ele ser desfeito. `sem_gaveta`: venda cobrada fora do
-    StarChef (POS Controle), ver `register_payment`.
+    o pedido antes de ele ser desfeito. `assinada`: ver `venda_assinada.py`.
+    `sem_gaveta`: venda cobrada fora do StarChef (POS Controle), ver
+    `register_payment`.
     """
     order_id = uuid_do_aparelho.ler(dados.get("id"), "pedido")
     if order_id is None:
@@ -82,14 +84,15 @@ def executar(*, restaurant, user, dados, responder, simular=False, terminal=None
         with captura, auditoria_em_lote(descartar=simular):
             pedido, nova = _pedido(restaurant, user, order_id, dados)
             _nota_no_terminal(pedido, dados)
-            lancar_itens(pedido, user, dados.get("items") or [])
+            lancar_itens(pedido, user, dados.get("items") or [], assinada and preco_do_terminal.vale(dados))
             _comandas(pedido, user, dados.get("commands") or [], nova, dados.get("command_items"))
             _cozinha(pedido, user, dados.get("kitchen"))
-            _fechar(pedido, user, dados.get("close"), autorizar_desconto)
+            venda_assinada.fechar(pedido, user, dados.get("close"), autorizar_desconto, assinada)
             if not simular:
-                conferir_total(pedido, dados)
+                venda_assinada.conferir(pedido, user, dados, assinada)
             recebimentos = [] if simular else receber(
-                pedido, user, dados.get("payments") or [], terminal, installation_id, sem_gaveta)
+                pedido, user, dados.get("payments") or [], terminal, installation_id,
+                assinada=assinada, sem_gaveta=sem_gaveta)
         pedido.refresh_from_db()
         resposta = responder(pedido, recebimentos, nova)
         if simular:
@@ -104,13 +107,13 @@ def _pedido(restaurant, user, order_id, dados):
     if existente is not None:
         if existente.restaurant_id != restaurant.pk or existente.deleted_at is not None:
             raise VendaEmConflito("Este pedido não pode mais ser alterado: atualize a tela.")
-        return existente, False
-    tipo = dados.get("order_type") or Order.TYPE_COUNTER
-    if dados.get("commands"):
-        tipo = Order.TYPE_COMMAND
+        return pedido_de_mesa.pessoas(existente, dados), False
+    tipo = Order.TYPE_COMMAND if dados.get("commands") else (dados.get("order_type") or Order.TYPE_COUNTER)
     if tipo not in TIPOS:
         raise ValidationError("Tipo de pedido inválido.")
     extras = {"customer_id": dados["customer"]} if dados.get("customer") else {}
+    if tipo == Order.TYPE_TABLE:
+        return pedido_de_mesa.abrir(restaurant, user, order_id, dados, extras, VendaEmConflito), True
     return create_order(restaurant=restaurant, order_type=tipo, user=user, id=order_id,
                         metafields=dados.get("metafields"), **extras), True
 
@@ -160,35 +163,6 @@ def _cozinha(pedido, user, envio):
 
     send_order_to_kitchen(pedido, user, client_batch_serial=envio.get("client_batch_serial"),
                           offline_printed=bool(envio.get("offline_printed")))
-
-
-def _fechar(pedido, user, fechamento, autorizar_desconto=None):
-    """Taxa, desconto, CPF/CNPJ e cupom — o `/close/`, no mesmo envio.
-
-    Ia à parte antes de pagar: mais uma chamada que podia cair do outro lado
-    numa troca loja/nuvem. Pedido já pago não se fecha de novo (reenvio).
-    """
-    if not fechamento:
-        return
-    from apps.orders.services import close_order
-
-    pedido.refresh_from_db()
-    if pedido.payment_status == Order.PAYMENT_PAID:
-        return
-    close_order(
-        pedido, user, marcar_aguardando=True,
-        discount=fechamento.get("discount", 0),
-        service_fee=fechamento.get("service_fee"),
-        service_fee_enabled=fechamento.get("service_fee_enabled"),
-        fiscal_customer_cpf=fechamento.get("fiscal_customer_cpf"),
-        fiscal_customer_cnpj=fechamento.get("fiscal_customer_cnpj"),
-        expected_total=fechamento.get("expected_total"),
-        coupon_code=fechamento.get("coupon_code"),
-        # A senha de ações do caixa (ou o login de quem libera) vem no corpo
-        # da venda, como no `/close/`: sem repassá-la, o caixa que não é
-        # gerente nunca conseguia dar desconto numa venda nova.
-        authorize_discount=autorizar_desconto,
-    )
 
 
 def _cobraveis(comanda, vistas):

@@ -6,6 +6,7 @@ from rest_framework.response import Response
 
 def responder(viewset, request):
     from apps.orders.command_item_launch import AnotacaoEmConflito
+    from apps.orders import venda_assinada
     from apps.orders.conflitos import ConflitoComDestino
     from apps.orders.venda_inteira import VendaEmConflito, executar
     from apps.payments.recebimento_por_uuid import RecebimentoEmConflito
@@ -23,6 +24,7 @@ def responder(viewset, request):
         return Response({"detail": "Selecione um restaurante dentro do seu acesso."},
                         status=status.HTTP_400_BAD_REQUEST)
     simular = bool(request.data.get("simular"))
+    terminal = terminal_from_request(request, restaurant=restaurante)
     from functools import partial
 
     from apps.orders.views import DISCOUNT_PERMISSION, _can_authorize_cancellation
@@ -53,9 +55,9 @@ def responder(viewset, request):
     try:
         corpo = executar(
             restaurant=restaurante, user=request.user, dados=request.data, responder=montar,
-            simular=simular, terminal=terminal_from_request(request, restaurant=restaurante),
-            installation_id=installation_id_from_request(request),
+            simular=simular, terminal=terminal, installation_id=installation_id_from_request(request),
             autorizar_desconto=autorizar_desconto,
+            assinada=not simular and venda_assinada.verificar(request.data, terminal, request.user),
         )
     except (CashSessionConflict, CashSessionForbidden) as exc:
         return cash_session_error_response(exc)

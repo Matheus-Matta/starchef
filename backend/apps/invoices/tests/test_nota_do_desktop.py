@@ -5,6 +5,7 @@ from unittest import mock
 
 import pytest
 
+from apps.core.models import AuditLog
 from apps.invoices.models import FiscalConfig, Invoice, InvoiceItem
 from apps.invoices.nota_do_desktop_xml import _dv
 from apps.invoices.tests.quitacao import quitar_pedido
@@ -107,12 +108,19 @@ def test_contingencia_substituida_por_outra_chave_e_conflito(api_client, pedido)
     ({"cnpj": "99888777000166"}, 409),  # outra empresa
     ({"amb": "1"}, 409),
     ({"serie": "1"}, 409), ({"serie": "2"}, 409),  # séries do servidor
-    ({"total": "24.99"}, 409),
 ])
 def test_o_que_nao_confere_e_recusado_sem_gravar(api_client, pedido, campos, codigo):
     r = enviar(api_client, pedido, montar(**campos)[1])
     assert r.status_code == codigo, r.data
     assert not Invoice.all_objects.filter(order=pedido).exists()
+
+
+def test_total_diferente_do_pedido_fica_registrado_com_a_diferenca(api_client, pedido):
+    # venda assinada acertada no desconto: a nota já é fato na SEFAZ, e o pedido precisa dela para imprimir e exportar
+    r = enviar(api_client, pedido, montar(total="24.99")[1])
+    assert r.status_code == 201, r.data
+    assert Invoice.all_objects.get(order=pedido).total_amount == Decimal("24.99")
+    assert AuditLog.all_objects.filter(metadata__event="desktop_invoice_registered", metadata__pedido_total="25.00").exists()
 
 
 def test_xml_editado_depois_de_assinado_e_recusado(api_client, pedido):

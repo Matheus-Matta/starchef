@@ -16,7 +16,7 @@ from apps.invoices.models import Invoice
 
 
 def responder_com_a_nota_existente(order, request, *, by_terminal):
-    """`Response` com a nota do pedido, ou `None` quando ele não tem nenhuma.
+    """`Response` com a nota do pedido (ou o pedido ao terminal), ou `None` quando ele não tem nenhuma.
 
     Lida do BANCO, e não de `order.invoice`: o pedido em memória foi carregado
     antes de a outra emissão gravar, e não enxerga a nota dela.
@@ -28,7 +28,11 @@ def responder_com_a_nota_existente(order, request, *, by_terminal):
         order=order, status__in=(Invoice.STATUS_PENDING, Invoice.STATUS_ISSUED),
     ).first()
     if nota is None:
-        return None
+        # Venda do StarChef Desktop sem nota aqui: o "Emitir nota" pede ao terminal que a refaça (a nuvem não emite).
+        from apps.invoices.refazer_no_terminal import pedir
+
+        pedido = pedir(order, getattr(request, "user", None))
+        return None if pedido is None else Response(pedido, status=status.HTTP_200_OK)
     nota = _esperar_a_transmissao(nota)
     if by_terminal and mark_terminal_prints(nota):
         nota.save(update_fields=["fiscal_payload", "updated_at"])

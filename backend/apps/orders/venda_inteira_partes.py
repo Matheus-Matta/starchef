@@ -20,7 +20,7 @@ def leitura_da_balanca(pedido, leitura_id):
     return leitura
 
 
-def receber(pedido, user, entradas, terminal, installation_id, sem_gaveta=False):
+def receber(pedido, user, entradas, terminal, installation_id, *, assinada=False, sem_gaveta=False):
     from apps.payments import recebimento_por_uuid
     from apps.payments.services import register_payment
 
@@ -52,6 +52,8 @@ def receber(pedido, user, entradas, terminal, installation_id, sem_gaveta=False)
             payment_id=pagamento_id,
             client_updated_at=recebimento_por_uuid.ler_horario(entrada.get("client_updated_at")),
             sem_gaveta=sem_gaveta,
+            # Venda assinada que chegou depois do fechamento: entra no turno dela (`caixa_do_recebimento.py`).
+            turno_fechado=assinada,
         ))
     return feitos
 
