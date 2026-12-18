@@ -672,7 +672,7 @@ def register_payment(
                 branch=order.branch,
                 cash_register=cash_register,
                 payment=payment,
-                operator=user,
+                operator=caixa_do_recebimento.operador(cash_register, user),
                 movement_type=CashMovement.TYPE_SALE,
                 amount=accepted_amount,
                 reason=f"Order {order.sequence} payment",
@@ -690,7 +690,7 @@ def register_payment(
                 branch=order.branch,
                 cash_register=cash_register,
                 payment=payment,
-                operator=user,
+                operator=caixa_do_recebimento.operador(cash_register, user),
                 movement_type=CashMovement.TYPE_WITHDRAWAL,
                 # NEGATIVO, como toda retirada aqui (ver `register_cash_movement`):
                 # o saldo esperado e a soma direta dos movimentos aprovados.
