@@ -332,6 +332,33 @@ Os mesmos botões estão no Django Admin (change form do nó) e na API
 `/api/v1/sync/` — nós, eventos, cargas, conflitos, com `start_run`, `requeue`,
 `revoke` e `rotate_credentials`.
 
+## O aviso, o pedido e o custo no banco (incidente de 18/12/2026)
+
+O RDS ficou lento a ponto de o Django não conseguir abrir conexão (`POST
+/webhook/ingest` em 500 depois de 10 s). Três defeitos se multiplicavam:
+
+| Defeito | Efeito | Regra que ficou |
+| --- | --- | --- |
+| A loja respondia a TODO `SYNC_AVAILABLE` com `SYNC_PULL_REQUEST`, e a nuvem respondia ao pedido vazio com `SYNC_AVAILABLE {"pending": 0}` | pergunta e resposta para sempre, ~4 consultas por volta; o `_puxar` abria uma corrente nova a cada 10 s | **Pedido vazio fica sem resposta** (`consumer_handlers.handle_pull_request`). A loja também ignora `pending: 0` (`worker._tratar`). Calar na nuvem é o que corrige as lojas que ainda não atualizaram |
+| A descoberta fazia `.values_list("target_node_id").distinct()` herdando `Meta.ordering` | `SELECT DISTINCT target_node_id, sequence, created_at ... ORDER BY` — uma linha por EVENTO; a loja era avisada uma vez por evento pendente (24 avisos com 4 restaurantes no teste) e havia um `SELECT` de nó por linha | A descoberta parte dos NÓS com `EXISTS` no índice parcial (`services/descoberta.py`), ignora retentativa futura, uma consulta por tique |
+| O beat dispara no relógio; o `expires` descarta tique velho, mas não impede dois simultâneos | execuções de 60 s empilhadas a cada 10 s | Toda periódica da sincronização roda **uma por vez em todas as VPS** (`services/uma_por_vez.py`, `pg_try_advisory_lock`). Exceção: `apply_pending_events`, que o consumer também chama com eventos específicos |
+
+`.distinct()` em `SyncEvent` (ou em qualquer model com `Meta.ordering`) precisa
+de `.order_by()` vazio antes. Sem isso a ordenação entra no `DISTINCT`.
+
+Cada conexão agora se identifica no `pg_stat_activity` como
+`starchef-<processo>-<hostname>` (`web`, `celery`, `beat`, `sync_worker`…).
+`POSTGRES_APPLICATION_NAME` substitui o padrão. Para ver quem está consultando
+a fila:
+
+```sql
+SELECT application_name, count(*) FILTER (WHERE state = 'active') AS ativas,
+       max(clock_timestamp() - query_start) FILTER (WHERE state = 'active') AS mais_longa
+FROM pg_stat_activity
+WHERE datname = current_database() AND backend_type = 'client backend'
+GROUP BY 1 ORDER BY 2 DESC;
+```
+
 ## Arquivos (§16)
 
 Imagem, XML e PDF **não** viajam dentro do evento. O evento leva os metadados

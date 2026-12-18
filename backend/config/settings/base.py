@@ -197,6 +197,25 @@ def _e_celery():
     return os.path.basename(sys.argv[0] if sys.argv else "").startswith("celery")
 
 
+def _nome_da_aplicacao():
+    """`starchef-<processo>[-<máquina>]`: quem é cada sessão no banco.
+
+    A máquina é o hostname do container; num RDS compartilhado por várias VPS,
+    é o que separa uma da outra. O Postgres corta em 63 caracteres.
+    """
+    import socket
+    import sys
+
+    argv = [os.path.basename(a) for a in sys.argv[:3]]
+    if _e_celery():
+        processo = "beat" if "beat" in sys.argv else "celery"
+    elif "manage.py" in argv and len(sys.argv) > 1:
+        processo = sys.argv[1]
+    else:
+        processo = "web"
+    return f"starchef-{processo}-{socket.gethostname()}"[:63]
+
+
 def build_database_settings(use_sqlite):
     if use_sqlite:
         # Ancora o SQLite em BASE_DIR sempre. Um SQLITE_DB_NAME relativo seria
@@ -325,6 +344,12 @@ def build_database_settings(use_sqlite):
                     # responde em milissegundos, então 5s não atrapalha
                     # ninguém — nem o boot do container em produção.
                     "connect_timeout": config("POSTGRES_CONNECT_TIMEOUT", default=5, cast=int),
+                    # Aparece no `pg_stat_activity`. No incidente de 18/12/2026
+                    # havia 34 sessões ativas no RDS e nada dizia de qual VPS
+                    # nem de qual processo vinha cada uma.
+                    "application_name": config(
+                        "POSTGRES_APPLICATION_NAME", default=_nome_da_aplicacao()
+                    ),
                 },
             }
         }

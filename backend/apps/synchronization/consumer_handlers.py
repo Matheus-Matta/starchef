@@ -212,10 +212,8 @@ class HandlerMixin:
         proprio = await database_sync_to_async(nodes.self_node)()
         lote, _bytes = await database_sync_to_async(dispatch.collect_batch)(proprio, self.node)
         if not lote:
-            await self.send_envelope(
-                MessageType.SYNC_AVAILABLE, {"pending": 0},
-                correlation_id=envelope.get("message_id"),
-            )
+            # Calada de propósito: a loja antiga pede de novo a CADA
+            # `SYNC_AVAILABLE`, e `pending: 0` virava pergunta-resposta sem fim.
             return
 
         corpo = await database_sync_to_async(dispatch.serialize_batch)(lote)

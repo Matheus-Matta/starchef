@@ -275,25 +275,6 @@ async def test_sincronizacao_desligada_recusa_a_conexao(settings, como_nuvem, no
     assert codigo == CloseCode.WRONG_ENVIRONMENT
 
 
-async def test_pull_sem_nada_pendente_responde_zero(como_nuvem, no_loja, no_nuvem):
-    await database_sync_to_async(
-        SyncEvent.objects.filter(direction=Direction.OUTBOUND).delete
-    )()
-    com = await conectado(no_loja)
-    await ler(com)
-
-    envelope = protocol.build(
-        MessageType.SYNC_PULL_REQUEST, source_node_id=no_loja.id,
-        target_node_id=no_nuvem.id, account_id=no_loja.account_id, payload={},
-    )
-    await com.send_to(text_data=json.dumps(envelope, default=str))
-    tipo, payload = await ler(com)
-
-    assert tipo == MessageType.SYNC_AVAILABLE
-    assert payload["pending"] == 0
-    await com.disconnect()
-
-
 async def test_hello_CIFRADO_e_aceito(como_nuvem, no_loja):
     """O handshake real: a loja já tem a chave, então o HELLO vem cifrado.
 

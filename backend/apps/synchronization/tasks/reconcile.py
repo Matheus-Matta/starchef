@@ -4,6 +4,7 @@ import logging
 from celery import shared_task
 
 from apps.core.rls import trabalho_de_plataforma
+from apps.synchronization.services.uma_por_vez import uma_por_vez
 from django.utils import timezone
 
 from apps.synchronization.constants import Direction, EventStatus, NodeStatus
@@ -17,6 +18,7 @@ SILENCIO_MINUTOS = 5
 
 
 @shared_task(name="sync.reconcile_nodes", queue="sync.reconcile")
+@uma_por_vez("sync.reconcile_nodes")
 @trabalho_de_plataforma("reconciliacao entre todos os nos")
 def reconcile_nodes():
     """Marca nós calados como OFFLINE e reenfileira o que ficou sem confirmação.

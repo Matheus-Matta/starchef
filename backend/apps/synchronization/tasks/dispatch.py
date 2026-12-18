@@ -7,9 +7,9 @@ from celery import shared_task
 from channels.layers import get_channel_layer
 
 from apps.core.rls import trabalho_de_plataforma
-from apps.synchronization.constants import Direction, EventStatus, MessageType
-from apps.synchronization.models import SyncEvent, SyncNode
-from apps.synchronization.services import guard, nodes
+from apps.synchronization.services.uma_por_vez import uma_por_vez
+from apps.synchronization.constants import MessageType
+from apps.synchronization.services import descoberta, guard, nodes
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +39,7 @@ def _avisar(camada, grupo):
 # Roda a cada 10 s: o limite é do tamanho dela, não os 30 min globais.
 @shared_task(name="sync.notify_pending_to_local_nodes", queue="sync.dispatch",
              soft_time_limit=60, time_limit=90)
+@uma_por_vez("sync.notify_pending_to_local_nodes")
 @trabalho_de_plataforma("avisa todas as lojas com fila pendente")
 def notify_pending_to_local_nodes():
     """Avisa cada loja com fila pendente, no grupo exclusivo dela.
@@ -59,24 +60,10 @@ def notify_pending_to_local_nodes():
     # nunca sair quando a identidade da nuvem resolvia para outro registro — e
     # como a loja só pede depois de avisada, ela ficava conectada, autenticada e
     # calada, com centenas de eventos endereçados a ela e `tentativas=0`.
-    pendentes = (
-        SyncEvent.objects.filter(
-            direction=Direction.OUTBOUND,
-            status__in=[EventStatus.PENDING, EventStatus.FAILED],
-        )
-        .values_list("target_node_id", flat=True)
-        .distinct()
-    )
+    destinos = descoberta.destinos_com_fila_pronta()
 
     camada = get_channel_layer()
     if camada is None:  # pragma: no cover
         return 0
 
-    avisados = 0
-    for target_id in pendentes:
-        destino = SyncNode.objects.filter(pk=target_id).first()
-        if destino is None or not destino.can_connect:
-            continue
-        if _avisar(camada, destino.group_name):
-            avisados += 1
-    return avisados
+    return sum(1 for destino in destinos if _avisar(camada, destino.group_name))

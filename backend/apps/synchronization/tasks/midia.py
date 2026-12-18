@@ -9,12 +9,14 @@ import logging
 from celery import shared_task
 
 from apps.core.rls import trabalho_de_plataforma
+from apps.synchronization.services.uma_por_vez import uma_por_vez
 from apps.synchronization.services import guard, nodes
 
 logger = logging.getLogger(__name__)
 
 
 @shared_task(name="sync.sincronizar_midia", queue="sync.reconcile")
+@uma_por_vez("sync.sincronizar_midia")
 @trabalho_de_plataforma("arquivos de midia entre loja e nuvem")
 def sincronizar_midia(limite=50):
     if not guard.is_enabled() or not nodes.is_local():

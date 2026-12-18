@@ -127,7 +127,8 @@ class LocalSyncWorker:
             await conexao.send(MessageType.SYNC_PULL_REQUEST, {})
         elif tipo in (MessageType.ACK, MessageType.NACK):
             await sync_to_async(tratar_ack)(payload, conexao.peer_node_id)
-        elif tipo == MessageType.SYNC_AVAILABLE:
+        elif tipo == MessageType.SYNC_AVAILABLE and payload.get("pending") != 0:
+            # `pending: 0` responde a um pedido nosso; pedir de novo era laço.
             await conexao.send(MessageType.SYNC_PULL_REQUEST, {})
         elif tipo == MessageType.ERROR:
             logger.error("sync: a nuvem respondeu ERROR — %s", payload.get("reason"))
@@ -143,9 +144,9 @@ class LocalSyncWorker:
         sempre, sem erro em lugar nenhum.
 
         Perguntar custa uma mensagem por intervalo e transforma uma falha
-        permanente em um atraso de alguns segundos. A nuvem responde
-        `SYNC_AVAILABLE` com `pending: 0` quando não há nada, então o custo de
-        perguntar à toa é desprezível.
+        permanente em um atraso de alguns segundos. Sem nada pendente a nuvem
+        não responde: a resposta `pending: 0`, somada ao pedido que a loja
+        fazia a cada `SYNC_AVAILABLE`, virava um laço sem fim (dez/2026).
         """
         while not self.parar.is_set():
             await conexao.send(MessageType.SYNC_PULL_REQUEST, {})
