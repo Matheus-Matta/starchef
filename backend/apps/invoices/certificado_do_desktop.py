@@ -66,5 +66,9 @@ class CertificadoDoDesktopMixin:
         record_audit(action=AuditLog.ACTION_PRINTED, instance=config, actor=request.user, request=request,
                      reason="Certificado A1 entregue ao StarChef Desktop",
                      metadata={"event": "desktop_certificate_delivered", "terminal": instalacao, "sha256": digest})
-        return Response({"configurado": True, "mudou": True, "sha256": digest, "vence_em": vence,
-                         "pfx_base64": pfx, "senha": segredos.certificate_password})
+        resposta = Response({"configurado": True, "mudou": True, "sha256": digest, "vence_em": vence,
+                             "pfx_base64": pfx, "senha": segredos.certificate_password})
+        # O A1 e a senha não ficam em cache nenhum (proxy da loja, navegador).
+        resposta["Cache-Control"] = "no-store"
+        resposta["Pragma"] = "no-cache"
+        return resposta

@@ -57,6 +57,7 @@ def test_gerente_da_loja_recebe_o_a1_e_a_senha_e_fica_na_auditoria(api_client, c
     corpo = r.json()
     assert base64.b64decode(corpo["pfx_base64"]) == PFX
     assert (corpo["senha"], corpo["mudou"], corpo["sha256"]) == ("senha-do-a1", True, hashlib.sha256(PFX).hexdigest())
+    assert r["Cache-Control"] == "no-store", "o A1 e a senha não ficam em cache"
     entrega = _entregas().get()
     assert entrega.metadata["terminal"] == TERMINAL
     # A API comum continua sem devolver a senha nem o arquivo.
