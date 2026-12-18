@@ -6,7 +6,10 @@ testes travam esse contrato: se um parametro deixar de existir ou de aceitar o
 formato enviado, a tela de Pedidos para de achar pedido antigo sem que ninguem
 perceba.
 """
+from datetime import timedelta
+
 import pytest
+from django.utils import timezone
 from rest_framework_simplejwt.tokens import AccessToken
 
 from apps.orders.models import Order
@@ -102,6 +105,12 @@ def test_default_ordering_uses_latest_update(authed, manager_user, restaurant, b
         restaurant=restaurant, branch=branch,
         order_type=Order.TYPE_TAKEAWAY, user=manager_user,
     )
+    # Horarios afastados de proposito: no Windows o relogio do Python 3.12 anda
+    # de 15,6 em 15,6 ms, e os tres `now()` seguidos empatavam — a ordem virava
+    # sorteio e o teste falhava em metade das rodadas sem defeito nenhum.
+    agora = timezone.now()
+    Order.objects.filter(pk=older.pk).update(updated_at=agora - timedelta(minutes=10))
+    Order.objects.filter(pk=newer.pk).update(updated_at=agora - timedelta(minutes=5))
     older.general_notes = "Pedido atualizado por ultimo"
     older.save(update_fields=["general_notes"])
 
