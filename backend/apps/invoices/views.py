@@ -12,6 +12,7 @@ from apps.core.modules import MODULE_FINANCEIRO
 from apps.core.access import is_tenant_admin
 from apps.core.viewsets import BaseTenantViewSet
 from apps.core.vinculo_restaurantes import VinculoDeRestaurantesMixin
+from apps.invoices.certificado_do_desktop import CertificadoDoDesktopMixin
 from apps.invoices.csc_do_desktop import CscDoDesktopMixin
 from apps.invoices.acoes_da_nota import InvoiceAcoesMixin
 from apps.invoices.focus import (
@@ -99,7 +100,7 @@ class FiscalProfileViewSet(VinculoDeRestaurantesMixin, BaseTenantViewSet):
         return Response(suggestion.as_response())
 
 
-class FiscalConfigViewSet(CscDoDesktopMixin, BaseTenantViewSet):
+class FiscalConfigViewSet(CscDoDesktopMixin, CertificadoDoDesktopMixin, BaseTenantViewSet):
     """Configuracao fiscal por filial (emitente + parametros de emissao)."""
 
     required_module = MODULE_FINANCEIRO

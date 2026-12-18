@@ -1,0 +1,117 @@
+"""O A1 entregue ao StarChef Desktop: só a gerente (ou acima) da loja, com auditoria e sem cópia repetida."""
+import base64
+import hashlib
+
+import pytest
+from django.contrib.auth import get_user_model
+from django.core.files.base import ContentFile
+from rest_framework.test import APIClient
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from apps.accounts.models import UserProfile
+from apps.core.models import AuditLog
+from apps.invoices.models import FiscalConfig
+from apps.payments.terminals import resolve_terminal
+from apps.restaurants.models import Branch, Restaurant
+
+pytestmark = pytest.mark.django_db
+PFX = b"\x30\x82\x01\x02conteudo-do-a1-de-teste"
+TERMINAL = "8b0c5a3e-0f5d-4d8e-9a51-6f0e2b7c1d11"
+
+
+@pytest.fixture
+def config(account, restaurant, branch):
+    account.enabled_modules = ["financeiro"]
+    account.save(update_fields=["enabled_modules"])
+    c = FiscalConfig.objects.create(
+        account=account, restaurant=restaurant, branch=branch, provider="acbrlib", environment="2",
+        cnpj="11.222.333/0001-81", corporate_name="Loja", series=1, crt="3", csc_id="000001", csc_token="CSC",
+        certificate_password="senha-do-a1",
+    )
+    c.certificate_file.save("a1.pfx", ContentFile(PFX), save=True)
+    return c
+
+
+def url(config, tenho=None):
+    return f"/api/v1/fiscal/config/{config.pk}/desktop-certificate/" + (f"?tenho={tenho}" if tenho else "")
+
+
+def _entregas():
+    return AuditLog.all_objects.filter(metadata__event="desktop_certificate_delivered")
+
+
+def _cliente(account, restaurant, branch, papel, nome):
+    from conftest import _role_for
+
+    user = get_user_model().objects.create_user(username=nome, password="x", email=f"{nome}@test.com")
+    UserProfile.objects.create(account=account, user=user, role=_role_for(account, papel), restaurant=restaurant, branch=branch)
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {RefreshToken.for_user(user).access_token}", HTTP_X_TERMINAL_ID=TERMINAL)
+    return client
+
+
+def test_gerente_da_loja_recebe_o_a1_e_a_senha_e_fica_na_auditoria(api_client, config):
+    r = api_client.get(url(config), HTTP_X_TERMINAL_ID=TERMINAL)
+
+    assert r.status_code == 200, r.content
+    corpo = r.json()
+    assert base64.b64decode(corpo["pfx_base64"]) == PFX
+    assert (corpo["senha"], corpo["mudou"], corpo["sha256"]) == ("senha-do-a1", True, hashlib.sha256(PFX).hexdigest())
+    entrega = _entregas().get()
+    assert entrega.metadata["terminal"] == TERMINAL
+    # A API comum continua sem devolver a senha nem o arquivo.
+    comum = api_client.get(f"/api/v1/fiscal/config/{config.pk}/").json()
+    assert "certificate_password" not in comum and "pfx_base64" not in comum
+
+
+def test_o_caixa_que_ja_tem_o_mesmo_a1_nao_recebe_outra_copia(api_client, config):
+    r = api_client.get(url(config, tenho=hashlib.sha256(PFX).hexdigest()))
+
+    assert r.status_code == 200
+    assert r.json()["mudou"] is False
+    assert "pfx_base64" not in r.json() and "senha" not in r.json()
+    assert not _entregas().exists()
+
+
+def test_a1_trocado_no_cadastro_chega_ao_caixa_que_tinha_o_antigo(api_client, config):
+    antigo = hashlib.sha256(PFX).hexdigest()
+    config.certificate_file.save("novo.pfx", ContentFile(PFX + b"-renovado"), save=True)
+
+    corpo = api_client.get(url(config, tenho=antigo)).json()
+
+    assert corpo["mudou"] is True and base64.b64decode(corpo["pfx_base64"]) == PFX + b"-renovado"
+
+
+def test_operador_de_caixa_da_loja_nao_exporta_o_a1(account, restaurant, branch, config):
+    r = _cliente(account, restaurant, branch, "cashier", "caixa").get(url(config))
+
+    assert r.status_code == 403
+    assert not _entregas().exists()
+
+
+def test_gerente_de_outra_loja_da_conta_nao_ve_a_configuracao(account, config):
+    outra = Restaurant.objects.create(account=account, legal_name="Outra LTDA", trade_name="Outra", cnpj="11222333000262")
+    filial = Branch.all_objects.filter(restaurant=outra).first() or Branch.objects.create(account=account, restaurant=outra, name="Filial 2")
+
+    assert _cliente(account, outra, filial, "manager", "gerente-outra").get(url(config)).status_code == 404
+
+
+def test_terminal_revogado_nao_recebe(api_client, account, restaurant, config):
+    from django.utils import timezone
+
+    terminal = resolve_terminal(account=account, installation_id=TERMINAL, restaurant=restaurant)
+    terminal.revoked_at = timezone.now()
+    terminal.save(update_fields=["revoked_at"])
+
+    assert api_client.get(url(config), HTTP_X_TERMINAL_ID=TERMINAL).status_code == 403
+    assert not _entregas().exists()
+
+
+def test_sem_a1_cadastrado_diz_que_nao_ha(api_client, config):
+    FiscalConfig.all_objects.filter(pk=config.pk).update(certificate_file="", certificate_ref="")
+
+    assert api_client.get(url(config)).json() == {"configurado": False}
+
+
+def test_sem_login_nao_recebe(config):
+    assert APIClient().get(url(config)).status_code == 401
