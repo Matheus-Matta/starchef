@@ -11,11 +11,16 @@ configuração. Operador de caixa não exporta o A1: o caixa recebe o certificad
 quando um gerente entra nele (uma vez, e de novo só quando o A1 mudar). Terminal
 revogado não recebe. Cada entrega fica na auditoria (quem, de que terminal).
 
+`?chave=<X25519 base64>`: a chave pública do comunicador daquele caixa. Com ela, o A1 e a senha voltam num envelope
+que só aquele comunicador abre (`envelope_do_certificado.py`): o PDV repassa sem ver nada. Sem ela (comunicador
+anterior), voltam abertos, como antes, pela conexão HTTPS.
+
 `?tenho=<sha256>`: o caixa já tem este arquivo. Igual ao de agora, a resposta
 não traz o certificado (`mudou: false`) e nada vai para a auditoria — o caixa
 pergunta a cada login de gerente sem tirar uma cópia nova toda vez.
 """
 import hashlib
+import re
 
 from rest_framework import status
 from rest_framework.decorators import action
@@ -63,11 +68,24 @@ class CertificadoDoDesktopMixin:
         vence = config.certificate_valid_until.isoformat() if config.certificate_valid_until else None
         if request.query_params.get("tenho") == digest:
             return Response({"configurado": True, "mudou": False, "sha256": digest, "vence_em": vence})
+        from apps.invoices.envelope_do_certificado import chave_de_destino, fechar
+
+        bruta = request.query_params.get("chave")
+        destino = chave_de_destino(bruta) if bruta else None
+        if bruta and destino is None:
+            return Response({"detail": "Chave do comunicador invalida."}, status=status.HTTP_400_BAD_REQUEST)
         record_audit(action=AuditLog.ACTION_PRINTED, instance=config, actor=request.user, request=request,
                      reason="Certificado A1 entregue ao StarChef Desktop",
-                     metadata={"event": "desktop_certificate_delivered", "terminal": instalacao, "sha256": digest})
-        resposta = Response({"configurado": True, "mudou": True, "sha256": digest, "vence_em": vence,
-                             "pfx_base64": pfx, "senha": segredos.certificate_password})
+                     metadata={"event": "desktop_certificate_delivered", "terminal": instalacao, "sha256": digest,
+                               "cifrado": destino is not None})
+        corpo = {"configurado": True, "mudou": True, "sha256": digest, "vence_em": vence}
+        if destino is not None:
+            # O CNPJ do emitente como o comunicador grava: o da configuração fiscal, ou o do restaurante.
+            cnpj = re.sub(r"[^0-9A-Z]", "", (config.cnpj or config.restaurant.cnpj or "").upper())
+            corpo["envelope"] = fechar(destino, cnpj, config.pk, instalacao, pfx, segredos.certificate_password)
+        else:
+            corpo.update(pfx_base64=pfx, senha=segredos.certificate_password)
+        resposta = Response(corpo)
         # O A1 e a senha não ficam em cache nenhum (proxy da loja, navegador).
         resposta["Cache-Control"] = "no-store"
         resposta["Pragma"] = "no-cache"

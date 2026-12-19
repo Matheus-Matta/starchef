@@ -116,3 +116,48 @@ def test_sem_a1_cadastrado_diz_que_nao_ha(api_client, config):
 
 def test_sem_login_nao_recebe(config):
     assert APIClient().get(url(config)).status_code == 401
+
+
+def _abrir(privada, envelope):
+    """O que o comunicador do caixa faz (app/envelope.py do app-fiscal-acbr)."""
+    import json
+
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PublicKey
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+    efemera, nossa = base64.b64decode(envelope["efemera"]), privada.public_key().public_bytes(
+        serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    chave = HKDF(algorithm=hashes.SHA256(), length=32, salt=efemera + nossa, info=b"starchef-a1-envelope-v1").derive(
+        privada.exchange(X25519PublicKey.from_public_bytes(efemera)))
+    aad = json.dumps(envelope["meta"], sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    return json.loads(AESGCM(chave).decrypt(base64.b64decode(envelope["nonce"]), base64.b64decode(envelope["dados"]), aad))
+
+
+def test_com_a_chave_do_comunicador_o_a1_volta_cifrado_so_para_ele(api_client, config):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+    from urllib.parse import quote
+
+    privada = X25519PrivateKey.generate()
+    publica = base64.b64encode(privada.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode()
+    r = api_client.get(url(config) + f"?chave={quote(publica)}", HTTP_X_TERMINAL_ID=TERMINAL)
+
+    assert r.status_code == 200, r.content
+    corpo = r.json()
+    assert "pfx_base64" not in corpo and "senha" not in corpo, "aberto, nada do A1 passa pelo PDV"
+    envelope = corpo["envelope"]
+    assert envelope["meta"]["cnpj"] == "11222333000181" and envelope["meta"]["terminal"] == TERMINAL
+    assert envelope["meta"]["config"] == str(config.pk)
+    claro = _abrir(privada, envelope)
+    assert base64.b64decode(claro["pfx_base64"]) == PFX and claro["senha"] == "senha-do-a1"
+    assert _entregas().get().metadata["cifrado"] is True
+    assert r["Cache-Control"] == "no-store"
+
+    # outra chave não abre; chave que não é X25519 é recusada
+    from cryptography.exceptions import InvalidTag
+
+    with pytest.raises(InvalidTag):
+        _abrir(X25519PrivateKey.generate(), envelope)
+    assert api_client.get(url(config) + "?chave=nao-e-chave", HTTP_X_TERMINAL_ID=TERMINAL).status_code == 400
