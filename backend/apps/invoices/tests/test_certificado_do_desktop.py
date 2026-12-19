@@ -135,11 +135,17 @@ def _abrir(privada, envelope):
     return json.loads(AESGCM(chave).decrypt(base64.b64decode(envelope["nonce"]), base64.b64decode(envelope["dados"]), aad))
 
 
-def test_com_a_chave_do_comunicador_o_a1_volta_cifrado_so_para_ele(api_client, config):
+def test_com_a_chave_do_comunicador_o_a1_volta_cifrado_so_para_ele_e_assinado(api_client, config, settings):
     from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
     from urllib.parse import quote
 
+    from apps.invoices.envelope_do_certificado import canonico
+
+    starchef = Ed25519PrivateKey.generate()
+    settings.STARCHEF_A1_ENVELOPE_KEY = starchef.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                                                serialization.NoEncryption()).decode()
     privada = X25519PrivateKey.generate()
     publica = base64.b64encode(privada.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode()
     r = api_client.get(url(config) + f"?chave={quote(publica)}", HTTP_X_TERMINAL_ID=TERMINAL)
@@ -150,6 +156,9 @@ def test_com_a_chave_do_comunicador_o_a1_volta_cifrado_so_para_ele(api_client, c
     envelope = corpo["envelope"]
     assert envelope["meta"]["cnpj"] == "11222333000181" and envelope["meta"]["terminal"] == TERMINAL
     assert envelope["meta"]["config"] == str(config.pk)
+    # o comunicador confere a assinatura do StarChef sobre o envelope inteiro
+    assinado = {k: v for k, v in envelope.items() if k != "assinatura"}
+    starchef.public_key().verify(base64.b64decode(envelope["assinatura"]), b"starchef-a1-envelope-assinatura-v1\n" + canonico(assinado))
     claro = _abrir(privada, envelope)
     assert base64.b64decode(claro["pfx_base64"]) == PFX and claro["senha"] == "senha-do-a1"
     assert _entregas().get().metadata["cifrado"] is True
@@ -161,3 +170,16 @@ def test_com_a_chave_do_comunicador_o_a1_volta_cifrado_so_para_ele(api_client, c
     with pytest.raises(InvalidTag):
         _abrir(X25519PrivateKey.generate(), envelope)
     assert api_client.get(url(config) + "?chave=nao-e-chave", HTTP_X_TERMINAL_ID=TERMINAL).status_code == 400
+
+
+def test_sem_a_chave_do_starchef_no_servidor_o_a1_vai_como_antes(api_client, config, settings):
+    """Envelope só sai assinado: o comunicador nunca recebe um sem assinatura."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+    from urllib.parse import quote
+
+    settings.STARCHEF_A1_ENVELOPE_KEY = ""
+    publica = base64.b64encode(X25519PrivateKey.generate().public_key().public_bytes(serialization.Encoding.Raw,
+                                                                                     serialization.PublicFormat.Raw)).decode()
+    corpo = api_client.get(url(config) + f"?chave={quote(publica)}", HTTP_X_TERMINAL_ID=TERMINAL).json()
+    assert "envelope" not in corpo and base64.b64decode(corpo["pfx_base64"]) == PFX

@@ -147,6 +147,11 @@ FOCUS_NFE_WEBHOOK_AUTHORIZATION_HEADER = config(
     "FOCUS_NFE_WEBHOOK_AUTHORIZATION_HEADER", default="Authorization"
 )
 
+# Envelope do A1 para o StarChef Desktop (apps/invoices/envelope_do_certificado.py): chave Ed25519 (PEM) que
+# assina cada envelope; o Comunicador Fiscal confere com a pública que traz. Sem ela, o A1 vai como antes (sem
+# envelope). Numa variável de ambiente de uma linha, as quebras podem vir como "\n".
+STARCHEF_A1_ENVELOPE_KEY = config("STARCHEF_A1_ENVELOPE_KEY", default="").replace("\\n", "\n")
+
 # Emissor ACBrLib (docs/FISCAL_ACBRLIB.md): o comunicador da PROPRIA instalacao.
 # A URL muda entre a loja e a nuvem — cada uma aponta para o seu container.
 ACBRLIB_URL = config("ACBRLIB_URL", default="").rstrip("/")

@@ -11,9 +11,10 @@ configuração. Operador de caixa não exporta o A1: o caixa recebe o certificad
 quando um gerente entra nele (uma vez, e de novo só quando o A1 mudar). Terminal
 revogado não recebe. Cada entrega fica na auditoria (quem, de que terminal).
 
-`?chave=<X25519 base64>`: a chave pública do comunicador daquele caixa. Com ela, o A1 e a senha voltam num envelope
-que só aquele comunicador abre (`envelope_do_certificado.py`): o PDV repassa sem ver nada. Sem ela (comunicador
-anterior), voltam abertos, como antes, pela conexão HTTPS.
+`?chave=<X25519 base64>`: a chave pública do comunicador daquele caixa. Com ela (e com `STARCHEF_A1_ENVELOPE_KEY`
+configurada no servidor), o A1 e a senha voltam num envelope assinado que só aquele comunicador abre
+(`envelope_do_certificado.py`): o PDV repassa sem ver nada. Sem ela (comunicador anterior) ou sem a chave do servidor,
+voltam abertos, como antes, pela conexão HTTPS.
 
 `?tenho=<sha256>`: o caixa já tem este arquivo. Igual ao de agora, a resposta
 não traz o certificado (`mudou: false`) e nada vai para a auditoria — o caixa
@@ -68,12 +69,16 @@ class CertificadoDoDesktopMixin:
         vence = config.certificate_valid_until.isoformat() if config.certificate_valid_until else None
         if request.query_params.get("tenho") == digest:
             return Response({"configurado": True, "mudou": False, "sha256": digest, "vence_em": vence})
-        from apps.invoices.envelope_do_certificado import chave_de_destino, fechar
+        from apps.invoices.envelope_do_certificado import chave_de_assinatura, chave_de_destino, fechar
 
         bruta = request.query_params.get("chave")
         destino = chave_de_destino(bruta) if bruta else None
         if bruta and destino is None:
             return Response({"detail": "Chave do comunicador invalida."}, status=status.HTTP_400_BAD_REQUEST)
+        # Envelope só assinado: sem a chave do StarChef configurada no servidor, o A1 vai como antes.
+        assinante = chave_de_assinatura() if destino is not None else None
+        if assinante is None:
+            destino = None
         record_audit(action=AuditLog.ACTION_PRINTED, instance=config, actor=request.user, request=request,
                      reason="Certificado A1 entregue ao StarChef Desktop",
                      metadata={"event": "desktop_certificate_delivered", "terminal": instalacao, "sha256": digest,
@@ -82,7 +87,7 @@ class CertificadoDoDesktopMixin:
         if destino is not None:
             # O CNPJ do emitente como o comunicador grava: o da configuração fiscal, ou o do restaurante.
             cnpj = re.sub(r"[^0-9A-Z]", "", (config.cnpj or config.restaurant.cnpj or "").upper())
-            corpo["envelope"] = fechar(destino, cnpj, config.pk, instalacao, pfx, segredos.certificate_password)
+            corpo["envelope"] = fechar(destino, cnpj, config.pk, instalacao, pfx, segredos.certificate_password, assinante)
         else:
             corpo.update(pfx_base64=pfx, senha=segredos.certificate_password)
         resposta = Response(corpo)
