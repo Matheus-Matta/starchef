@@ -28,8 +28,8 @@ def caixa(account, restaurant, branch):
     return client
 
 
-def _reportar(cliente, restaurant, **extra):
-    corpo = {"app_version": "0.1.18", "communicator_version": "1.3.3", "restaurant_rules": restaurant.updated_at.isoformat(),
+def _reportar(cliente, loja, **extra):
+    corpo = {"app_version": "0.1.18", "communicator_version": "1.3.3", "restaurant_rules": loja.updated_at.isoformat(),
              "emission": "terminal", "pending": 2, "lan_public_key": CHAVE, "lan_address": "192.168.0.21", "lan_port": 47815, **extra}
     return cliente.post(URL, corpo, format="json")
 
@@ -84,3 +84,22 @@ def test_operador_de_caixa_ve_os_terminais_da_loja_com_a_chave_da_rede(caixa, re
 
 def test_sem_identificacao_do_terminal_e_recusado(api_client):
     assert api_client.post(URL, {}, format="json").status_code == 400
+
+
+def test_administrador_sem_loja_no_perfil_registra_a_loja_que_o_caixa_opera(admin_client, restaurant, account):
+    from apps.accounts.models import UserProfile
+    from apps.restaurants.models import Restaurant
+
+    UserProfile.objects.filter(user__username="admin-tenant").update(restaurant=None, branch=None)
+    outra = Restaurant.objects.create(account=account, trade_name="Outra loja")
+    admin_client.credentials(HTTP_AUTHORIZATION=admin_client._credentials["HTTP_AUTHORIZATION"], HTTP_X_TERMINAL_ID=INSTALACAO)
+    assert _reportar(admin_client, restaurant, restaurant=str(outra.pk)).status_code == 200
+    assert str(PdvTerminal.all_objects.get(installation_id=INSTALACAO).restaurant_id) == str(outra.pk)
+
+
+def test_operador_nao_registra_o_terminal_em_loja_que_nao_e_a_dele(caixa, restaurant, account):
+    from apps.restaurants.models import Restaurant
+
+    outra = Restaurant.objects.create(account=account, trade_name="Outra loja")
+    _reportar(caixa, restaurant, restaurant=str(outra.pk))
+    assert str(PdvTerminal.all_objects.get(installation_id=INSTALACAO).restaurant_id) == str(restaurant.pk)

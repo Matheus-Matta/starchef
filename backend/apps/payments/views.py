@@ -471,8 +471,18 @@ class PdvTerminalViewSet(BaseTenantViewSet):
         from apps.payments.relatorio_do_terminal import registrar
         from apps.payments.terminals import terminal_from_request
 
-        # A loja do terminal é a de quem está logado nele (administrador sem loja não muda a do terminal).
-        terminal = terminal_from_request(request, restaurant=getattr(getattr(request.user, "profile", None), "restaurant", None))
+        # A loja do terminal: a que o caixa diz estar operando, se o usuário tem acesso a ela (o administrador escolhe a
+        # loja no caixa); senão, a do perfil de quem está logado.
+        from apps.restaurants.models import Restaurant
+
+        perfil = getattr(request.user, "profile", None)
+        loja = getattr(perfil, "restaurant", None)
+        pedida = request.data.get("restaurant") if isinstance(request.data, dict) else None
+        if pedida:
+            escolhida = Restaurant.objects.filter(pk=pedida, account=getattr(request, "account", None)).first() if str(pedida).strip() else None
+            if escolhida is not None and (is_tenant_admin(request.user) or getattr(perfil, "restaurant_id", None) == escolhida.pk):
+                loja = escolhida
+        terminal = terminal_from_request(request, restaurant=loja)
         if terminal is None:
             return Response({"detail": "Sem a identificacao do terminal (X-Terminal-Id)."}, status=status.HTTP_400_BAD_REQUEST)
         if not terminal.is_active or terminal.revoked_at is not None:
