@@ -58,5 +58,8 @@ def conferir(command, origem, *, item_id, product_id, quantity):
         raise ValidationError("O repasse não é deste lançamento (comanda, item, produto ou quantidade diferentes).")
     autor = None
     if payload.get("operator"):
-        autor = get_user_model().objects.filter(pk=payload["operator"], profile__account=command.account).first()
+        try:
+            autor = get_user_model().objects.filter(pk=payload["operator"], profile__account=command.account).first()
+        except (ValueError, ValidationError):
+            autor = None  # operador num formato que não é deste StarChef: grava como quem repassou
     return autor, terminal

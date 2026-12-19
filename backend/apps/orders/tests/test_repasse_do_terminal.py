@@ -99,3 +99,14 @@ def test_origem_excluida_e_recusada(api_client, contexto_tenant, comanda, produt
     item_id = str(uuid.uuid4())
     r = _repassar(api_client, comanda, produto, item_id, evento(chave, comanda, produto, item_id, garcom))
     assert r.status_code == 400 and "não está ativo" in str(r.json())
+
+
+def test_operador_em_formato_estranho_nao_derruba_o_repasse(api_client, contexto_tenant, comanda, produto, pdv01):
+    chave, garcom = pdv01
+    item_id = str(uuid.uuid4())
+    ev = evento(chave, comanda, produto, item_id, garcom)
+    e = {k: v for k, v in ev.items() if k != "sig"}
+    e["payload"] = {**e["payload"], "operator": "nao-e-id"}
+    texto = b"starchef-lan-v1\n" + json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    r = _repassar(api_client, comanda, produto, item_id, {**e, "sig": base64.b64encode(chave.sign(texto)).decode()})
+    assert r.status_code == 201, r.content

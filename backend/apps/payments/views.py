@@ -479,7 +479,10 @@ class PdvTerminalViewSet(BaseTenantViewSet):
         loja = getattr(perfil, "restaurant", None)
         pedida = request.data.get("restaurant") if isinstance(request.data, dict) else None
         if pedida:
-            escolhida = Restaurant.objects.filter(pk=pedida, account=getattr(request, "account", None)).first() if str(pedida).strip() else None
+            try:
+                escolhida = Restaurant.objects.filter(pk=pedida, account=getattr(request, "account", None)).first()
+            except (ValueError, ValidationError):
+                escolhida = None  # não é um id de loja: fica a do perfil
             if escolhida is not None and (is_tenant_admin(request.user) or getattr(perfil, "restaurant_id", None) == escolhida.pk):
                 loja = escolhida
         terminal = terminal_from_request(request, restaurant=loja)

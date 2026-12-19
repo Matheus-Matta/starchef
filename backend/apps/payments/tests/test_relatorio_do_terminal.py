@@ -103,3 +103,9 @@ def test_operador_nao_registra_o_terminal_em_loja_que_nao_e_a_dele(caixa, restau
     outra = Restaurant.objects.create(account=account, trade_name="Outra loja")
     _reportar(caixa, restaurant, restaurant=str(outra.pk))
     assert str(PdvTerminal.all_objects.get(installation_id=INSTALACAO).restaurant_id) == str(restaurant.pk)
+
+
+def test_loja_que_nao_e_id_valido_nao_derruba_o_relatorio(caixa, restaurant):
+    r = _reportar(caixa, restaurant, restaurant="nao-e-uuid")
+    assert r.status_code == 200
+    assert str(PdvTerminal.all_objects.get(installation_id=INSTALACAO).restaurant_id) == str(restaurant.pk)
