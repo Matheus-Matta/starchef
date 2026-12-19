@@ -40,6 +40,7 @@ import {
   TERMINAL_ROLE_LABELS,
   TERMINAL_ROLE_OPTIONS,
   TERMINAL_TYPE_LABELS,
+  TERMINAL_RULES_LABELS,
   TERMINAL_TYPE_OPTIONS,
   PAYMENT_METHOD_TYPE_LABELS,
   PAYMENT_TYPE_OPTIONS,
@@ -1091,6 +1092,12 @@ export const resources = [
       { key: "role", label: "Papel", type: "status", map: TERMINAL_ROLE_LABELS },
       { key: "restaurant_name", label: "Restaurante" },
       { key: "last_seen_at", label: "Ultimo contato", type: "date" },
+      // StarChef Desktop: regras da loja aplicadas no caixa, versões e o motivo de algum bloqueio.
+      { key: "rules_status", label: "Regras", type: "status", map: TERMINAL_RULES_LABELS },
+      { key: "rules_message", label: "Motivo" },
+      { key: "app_version", label: "Versao do PDV" },
+      { key: "communicator_version", label: "Comunicador" },
+      { key: "reported_at", label: "Ultimo relatorio", type: "date" },
       { key: "is_active", label: "Ativo", type: "boolean" },
     ],
     formFields: [

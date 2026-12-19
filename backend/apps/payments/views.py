@@ -462,3 +462,25 @@ class PdvTerminalViewSet(BaseTenantViewSet):
     search_fields = ["name", "installation_id"]
     ordering_fields = ["name", "last_seen_at", "created_at"]
     ordering = ["name"]
+
+    @action(detail=False, methods=["post"], url_path="report")
+    def report(self, request):
+        """O terminal (X-Terminal-Id) conta o que está valendo nele: versões, regras aplicadas e chave da rede local."""
+        from apps.core.audit import record_audit
+        from apps.core.models import AuditLog
+        from apps.payments.relatorio_do_terminal import registrar
+        from apps.payments.terminals import terminal_from_request
+
+        # A loja do terminal é a de quem está logado nele (administrador sem loja não muda a do terminal).
+        terminal = terminal_from_request(request, restaurant=getattr(getattr(request.user, "profile", None), "restaurant", None))
+        if terminal is None:
+            return Response({"detail": "Sem a identificacao do terminal (X-Terminal-Id)."}, status=status.HTTP_400_BAD_REQUEST)
+        if not terminal.is_active or terminal.revoked_at is not None:
+            return Response({"detail": "Este terminal foi revogado no StarChef."}, status=status.HTTP_403_FORBIDDEN)
+        trocada = registrar(terminal, request.data)
+        if trocada:
+            # Uma instalação que troca a chave da rede (reinstalada, cofre perdido) fica registrada.
+            record_audit(action=AuditLog.ACTION_UPDATED, instance=terminal, actor=request.user, request=request,
+                         reason="Chave da rede local do terminal trocada",
+                         metadata={"event": "terminal_lan_key_changed", "anterior": trocada[:12]})
+        return Response({"terminal": str(terminal.pk), "reported_at": terminal.reported_at})
