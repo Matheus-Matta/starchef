@@ -59,9 +59,15 @@ def test_campo_fora_do_formato_e_ignorado_e_ip_publico_nao_vai_para_os_colegas(c
     assert t.lan_public_key == ""
 
 
-def test_chave_da_rede_trocada_fica_na_auditoria_e_terminal_revogado_e_recusado(caixa, restaurant):
+def test_trocar_a_chave_da_rede_so_com_gerente_e_fica_na_auditoria_e_terminal_revogado_e_recusado(caixa, restaurant, api_client):
     _reportar(caixa, restaurant)
-    _reportar(caixa, restaurant, lan_public_key=base64.b64encode(b"n" * 32).decode())
+    nova = base64.b64encode(b"n" * 32).decode()
+    r = _reportar(caixa, restaurant, lan_public_key=nova)
+    assert r.json()["lan_key"] == "precisa_gerente", "operador de caixa não troca a chave de um terminal"
+    assert PdvTerminal.all_objects.get(installation_id=INSTALACAO).lan_public_key == CHAVE
+    api_client.credentials(HTTP_AUTHORIZATION=api_client._credentials["HTTP_AUTHORIZATION"], HTTP_X_TERMINAL_ID=INSTALACAO)
+    assert _reportar(api_client, restaurant, lan_public_key=nova).status_code == 200
+    assert PdvTerminal.all_objects.get(installation_id=INSTALACAO).lan_public_key == nova, "gerente no caixa troca"
     assert AuditLog.all_objects.filter(metadata__event="terminal_lan_key_changed").count() == 1
     PdvTerminal.all_objects.filter(installation_id=INSTALACAO).update(is_active=False)
     assert _reportar(caixa, restaurant).status_code == 403

@@ -477,10 +477,16 @@ class PdvTerminalViewSet(BaseTenantViewSet):
             return Response({"detail": "Sem a identificacao do terminal (X-Terminal-Id)."}, status=status.HTTP_400_BAD_REQUEST)
         if not terminal.is_active or terminal.revoked_at is not None:
             return Response({"detail": "Este terminal foi revogado no StarChef."}, status=status.HTTP_403_FORBIDDEN)
-        trocada = registrar(terminal, request.data)
+        from apps.core.access import has_role_at_least
+
+        trocada, recusada = registrar(terminal, request.data,
+                                      pode_trocar_chave=is_tenant_admin(request.user) or has_role_at_least(request.user, "manager"))
         if trocada:
             # Uma instalação que troca a chave da rede (reinstalada, cofre perdido) fica registrada.
             record_audit(action=AuditLog.ACTION_UPDATED, instance=terminal, actor=request.user, request=request,
                          reason="Chave da rede local do terminal trocada",
                          metadata={"event": "terminal_lan_key_changed", "anterior": trocada[:12]})
-        return Response({"terminal": str(terminal.pk), "reported_at": terminal.reported_at})
+        corpo = {"terminal": str(terminal.pk), "reported_at": terminal.reported_at}
+        if recusada:
+            corpo["lan_key"] = "precisa_gerente"  # o desktop mostra: um gerente entra neste caixa para trocar a chave da rede
+        return Response(corpo)

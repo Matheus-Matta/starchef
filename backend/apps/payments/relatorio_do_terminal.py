@@ -78,14 +78,20 @@ def situacao_das_regras(terminal):
     return "em_dia", ""
 
 
-def registrar(terminal, dados):
+def registrar(terminal, dados, pode_trocar_chave=False):
+    """Grava o relatório. A chave da rede: a primeira vem de quem estiver no caixa; TROCAR (PDV reinstalado) só com
+    gerente ou administrador logado nele — senão qualquer login da conta se passaria pelo terminal na rede da loja.
+    Devolve (chave anterior trocada, chave recusada)."""
     campos = ["report", "reported_at"]
     terminal.report = limpar(dados)
     terminal.reported_at = timezone.now()
     chave = chave_da_rede((dados or {}).get("lan_public_key")) if isinstance(dados, dict) else None
-    anterior = terminal.lan_public_key
+    anterior, recusada = terminal.lan_public_key, None
     if chave and chave != anterior:
-        terminal.lan_public_key = chave
-        campos.append("lan_public_key")
+        if not anterior or pode_trocar_chave:
+            terminal.lan_public_key = chave
+            campos.append("lan_public_key")
+        else:
+            recusada = chave
     terminal.save(update_fields=[*campos, "updated_at"])
-    return anterior if chave and anterior and chave != anterior else None
+    return (anterior if chave and anterior and chave != anterior and not recusada else None), recusada
