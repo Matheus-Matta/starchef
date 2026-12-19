@@ -41,7 +41,7 @@ def conferir(command, origem, *, item_id, product_id, quantity):
         raise ValidationError("Repasse sem o evento do caixa de origem.")
     instalacao = str(origem.get("terminal") or "")
     terminal = PdvTerminal.all_objects.filter(account=command.account, installation_id=instalacao, is_active=True,
-                                              revoked_at__isnull=True).first()
+                                              revoked_at__isnull=True, deleted_at__isnull=True).first()
     if terminal is None or not terminal.lan_public_key:
         raise ValidationError("O caixa de origem do repasse não está ativo nesta conta (ou ainda não mandou a chave da rede).")
     evento = origem["evento"]

@@ -89,3 +89,13 @@ def test_origem_revogada_ou_sem_chave_da_rede_e_recusada(api_client, contexto_te
     item_id = str(uuid.uuid4())
     r = _repassar(api_client, comanda, produto, item_id, evento(chave, comanda, produto, item_id, garcom))
     assert r.status_code == 400 and "não está ativo" in str(r.json()), r.json()
+
+
+def test_origem_excluida_e_recusada(api_client, contexto_tenant, comanda, produto, pdv01):
+    from django.utils import timezone
+
+    chave, garcom = pdv01
+    PdvTerminal.all_objects.filter(installation_id=ORIGEM).update(deleted_at=timezone.now())
+    item_id = str(uuid.uuid4())
+    r = _repassar(api_client, comanda, produto, item_id, evento(chave, comanda, produto, item_id, garcom))
+    assert r.status_code == 400 and "não está ativo" in str(r.json())
