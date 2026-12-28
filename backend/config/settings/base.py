@@ -403,7 +403,9 @@ def build_runtime_service_settings(use_local_memory):
 
 globals().update(build_runtime_service_settings(USE_LOCAL_MEMORY_SERVICES))
 
-CELERY_TASK_TRACK_STARTED = True
+# Ninguém lê resultado de tarefa: guardá-lo era ~40 mil chaves/dia no Redis
+# (só o beat), 1 dia cada, até o teto de memória (`noeviction` = erro).
+CELERY_TASK_IGNORE_RESULT = True
 # Uma tarefa reservada por processo. Com o padrão (4), o filho preso numa
 # chamada lenta ao provedor fiscal segurava mais três tarefas na mão — o
 # dispatch da cozinha entre elas — enquanto o outro filho ficava ocioso.

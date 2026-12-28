@@ -3,6 +3,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import make_password
 from django.utils import timezone
 
 from apps.accounts.models import Account, Permission, Plan, Role, Subscription, UserProfile
@@ -11,6 +12,7 @@ from apps.core.management.commands._demo_defaults import (
     DEFAULT_ACCOUNT_NAME,
     DEFAULT_ACCOUNT_SLUG,
     DEFAULT_BRANCH_NAME,
+    DEFAULT_CASH_ACTION_PASSWORD,
     DEFAULT_RESTAURANT_NAME,
 )
 from apps.core.modules import OPTIONAL_MODULES
@@ -107,6 +109,9 @@ def ensure_base_tenant(
             restaurant = Restaurant.all_objects.create(**restaurant_defaults)
         else:
             _update_instance(restaurant, restaurant_defaults, skip_fields={"account", "cnpj"})
+        # Senha de acoes do caixa da demo. So quando a loja ainda nao tem: a senha trocada pelo dono
+        # nao volta para a padrao a cada seed.
+        _ensure_cash_action_password(restaurant)
 
         # A Branch em si (dados espelhados do Restaurant: phone, address,
         # fiscal_settings etc.) já foi criada/sincronizada pelo signal
@@ -118,6 +123,12 @@ def ensure_base_tenant(
         branch.save(update_fields=["name", "opening_hours", "updated_at"])
 
     return account, restaurant, branch
+
+
+def _ensure_cash_action_password(restaurant):
+    if not restaurant.cash_action_password and DEFAULT_CASH_ACTION_PASSWORD:
+        restaurant.cash_action_password = make_password(DEFAULT_CASH_ACTION_PASSWORD)
+        restaurant.save(update_fields=["cash_action_password", "updated_at"])
 
 
 def ensure_restaurant_in_account(
@@ -157,6 +168,7 @@ def ensure_restaurant_in_account(
             restaurant = Restaurant.all_objects.create(**defaults)
         else:
             _update_instance(restaurant, defaults, skip_fields={"account", "cnpj"})
+        _ensure_cash_action_password(restaurant)
 
         # Idem ensure_base_tenant: a Branch já foi criada/sincronizada pelo
         # signal no create/update acima — só falta nome de unidade e horário.

@@ -17,22 +17,46 @@ partir do model e descartava a anotação declarada no corpo da classe.
 """
 from decimal import Decimal
 
-from django.db.models import BooleanField, Case, Count, DecimalField, Exists, OuterRef, Q, Sum, Value, When
+from django.db.models import BooleanField, Case, Count, DecimalField, Exists, IntegerField, OuterRef, Q, Subquery, Sum, Value, When
 from django.db.models.functions import Coalesce
 
 
-def anotar_estado(queryset):
-    from apps.orders.models import CommandItem, Order
+def _pendentes_da_comanda():
+    """As anotações cobráveis do cartão, pelo índice (command, command_status).
 
-    cobravel = (
-        Q(command_items__command_status=CommandItem.STATUS_PENDENTE)
-        & Q(command_items__deleted_at__isnull=True)
-        & ~Q(command_items__status__in=[CommandItem.STATUS_CANCELLED, CommandItem.STATUS_COMPED])
+    Era um JOIN com `command_items` + GROUP BY: o cartão é reutilizável, então
+    a junção carregava TODO o histórico dele a cada página (e na contagem da
+    paginação) — 0,5 a 1,5 s por página numa loja com meses de venda, e
+    piorando a cada dia. A subconsulta só toca as PENDENTES.
+    """
+    from apps.orders.models import CommandItem
+
+    return (
+        CommandItem.all_objects.filter(
+            command_id=OuterRef("pk"),
+            command_status=CommandItem.STATUS_PENDENTE,
+            deleted_at__isnull=True,
+        )
+        .exclude(status__in=[CommandItem.STATUS_CANCELLED, CommandItem.STATUS_COMPED])
+        .order_by()
+        .values("command_id")
     )
+
+
+def anotar_estado(queryset):
+    from apps.orders.models import Order
+
+    pendentes = _pendentes_da_comanda()
     anotado = queryset.annotate(
-        pendentes=Count("command_items", filter=cobravel, distinct=True),
+        pendentes=Coalesce(
+            Subquery(pendentes.annotate(n=Count("pk")).values("n")[:1], output_field=IntegerField()),
+            Value(0),
+        ),
         pendente_total=Coalesce(
-            Sum("command_items__total_price", filter=cobravel),
+            Subquery(
+                pendentes.annotate(s=Sum("total_price")).values("s")[:1],
+                output_field=DecimalField(max_digits=12, decimal_places=2),
+            ),
             Value(Decimal("0.00")),
             output_field=DecimalField(max_digits=12, decimal_places=2),
         ),
@@ -52,8 +76,7 @@ def anotar_estado(queryset):
             output_field=BooleanField(),
         ),
     )
-    # A contagem vira GROUP BY, e o Django ignora `Meta.ordering` em consulta
-    # agrupada: sem isto a grade saía embaralhada. `?ordering=` continua
+    # Ordem explícita da grade (antes o GROUP BY descartava `Meta.ordering`). `?ordering=` continua
     # valendo — o filtro de ordenação roda depois e substitui esta.
     if not queryset.query.order_by:
         anotado = anotado.order_by(*queryset.model._meta.ordering)

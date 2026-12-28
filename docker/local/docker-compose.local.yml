@@ -35,6 +35,12 @@
 # Os padrões ficam AQUI, e não no `.env.local`: um valor gravado lá vence este,
 # e foi assim que um worker ficou com o dobro de processos sem ninguém ver.
 # Para outro tamanho de máquina, defina *_CPUS, *_SHARES ou *_MEM_LIMIT lá.
+#
+# `memswap_limit` igual ao `mem_limit` em TODO serviço: sem ele o Docker dá ao
+# container o dobro do limite em swap, e quem encosta no teto passa a trocar
+# páginas com o disco em vez de reiniciar. O disco satura e a MÁQUINA inteira
+# trava (até o acesso remoto). Melhor um container reiniciado (OOMKilled no
+# `docker inspect`) que o servidor da loja parado.
 x-logging: &default-logging
   driver: json-file
   options:
@@ -121,6 +127,7 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     mem_limit: ${POSTGRES_MEM_LIMIT:-1g}
+    memswap_limit: ${POSTGRES_MEM_LIMIT:-1g}
     cpu_shares: ${POSTGRES_CPU_SHARES:-1536}
     logging: *default-logging
     # O padrão do Postgres (shared_buffers 128 MB, work_mem 4 MB) é para
@@ -162,7 +169,9 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    mem_limit: ${REDIS_MEM_LIMIT:-256m}
+    # Folga sobre o maxmemory: a reescrita do AOF faz fork e duplica páginas.
+    mem_limit: ${REDIS_MEM_LIMIT:-384m}
+    memswap_limit: ${REDIS_MEM_LIMIT:-384m}
     logging: *default-logging
     # `appendonly yes` porque o Redis aqui também é broker do Celery: sem
     # persistência, reiniciar o container descartaria tarefas enfileiradas.
@@ -180,6 +189,7 @@ services:
   backend:
     <<: *backend-base
     mem_limit: ${BACKEND_MEM_LIMIT:-1g}
+    memswap_limit: ${BACKEND_MEM_LIMIT:-1g}
     cpu_shares: ${BACKEND_CPU_SHARES:-2048}
     # `sync_install_triggers` depois do migrate: a rede de segurança que
     # captura escrita feita por fora do ORM. Idempotente, roda em todo boot.
@@ -214,6 +224,7 @@ services:
   celery_worker:
     <<: *backend-base
     mem_limit: ${CELERY_WORKER_MEM_LIMIT:-640m}
+    memswap_limit: ${CELERY_WORKER_MEM_LIMIT:-640m}
     # Teto de CPU: trabalho de fundo não pode tirar a CPU do backend que o
     # caixa usa. Na nuvem, sem ele, um acúmulo de tarefas segurou 300% e as
     # telas passaram a responder em 1,5 s.
@@ -233,6 +244,7 @@ services:
   celery_beat:
     <<: *backend-base
     mem_limit: ${CELERY_BEAT_MEM_LIMIT:-192m}
+    memswap_limit: ${CELERY_BEAT_MEM_LIMIT:-192m}
     cpus: ${CELERY_BEAT_CPUS:-0.2}
     cpu_shares: ${CELERY_BEAT_SHARES:-128}
     command: celery -A config beat -l info
@@ -243,6 +255,7 @@ services:
   sync_worker:
     <<: *backend-base
     mem_limit: ${SYNC_WORKER_MEM_LIMIT:-384m}
+    memswap_limit: ${SYNC_WORKER_MEM_LIMIT:-384m}
     # A conexão com a nuvem: fundo, mas é ela que entrega a venda lá.
     cpus: ${SYNC_WORKER_CPUS:-0.5}
     cpu_shares: ${SYNC_WORKER_SHARES:-512}
@@ -291,6 +304,7 @@ services:
     image: "${ACBR_IMAGE:-ghcr.io/matheus-matta/starchef-fiscal-acbr:${STARCHEF_VERSION}}"
     restart: unless-stopped
     mem_limit: ${ACBR_MEM_LIMIT:-256m}
+    memswap_limit: ${ACBR_MEM_LIMIT:-256m}
     # A nota sai depois da venda, em segundo plano: teto para não disputar
     # com o caixa.
     cpus: ${ACBR_CPUS:-0.5}
@@ -312,6 +326,7 @@ services:
     image: "${FRONTEND_IMAGE:-ghcr.io/matheus-matta/starchef-frontend:${STARCHEF_VERSION}}"
     restart: unless-stopped
     mem_limit: ${FRONTEND_MEM_LIMIT:-128m}
+    memswap_limit: ${FRONTEND_MEM_LIMIT:-128m}
     cpus: ${FRONTEND_CPUS:-0.25}
     logging: *default-logging
     environment:
@@ -328,6 +343,7 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     mem_limit: ${PROXY_MEM_LIMIT:-128m}
+    memswap_limit: ${PROXY_MEM_LIMIT:-128m}
     logging: *default-logging
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
