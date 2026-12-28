@@ -29,7 +29,7 @@ def _canonico(dados):
 def _milesimos(quantidade):
     try:
         return int((Decimal(str(quantidade)) * 1000).to_integral_value())
-    except (InvalidOperation, TypeError, ValueError):
+    except (InvalidOperation, OverflowError, TypeError, ValueError):
         return None
 
 

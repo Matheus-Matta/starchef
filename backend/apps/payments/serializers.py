@@ -20,7 +20,7 @@ class PdvTerminalSerializer(TenantModelSerializer):
 
         cache = self.context.setdefault("_situacao_dos_terminais", {})
         if obj.pk not in cache:
-            cache[obj.pk] = situacao_das_regras(obj)
+            cache[obj.pk] = situacao_das_regras(obj, self.context.setdefault("_fiscal_das_lojas", {}))
         return cache[obj.pk]
 
     def get_rules_status(self, obj):

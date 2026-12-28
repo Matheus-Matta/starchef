@@ -59,7 +59,19 @@ def _mesmo_instante(texto, valor):
     return instante is not None and valor is not None and instante == valor
 
 
-def situacao_das_regras(terminal):
+def _fiscal_da_loja(terminal, lidas):
+    """O `updated_at` da configuração da NFC-e. `lidas` evita uma consulta por terminal na lista."""
+    chave = (terminal.account_id, terminal.restaurant_id)
+    if chave not in lidas:
+        from apps.invoices.models import FiscalConfig
+
+        lidas[chave] = (FiscalConfig.objects.filter(
+            account_id=terminal.account_id, restaurant_id=terminal.restaurant_id, is_active=True, document_model="65")
+            .order_by("-updated_at").values_list("updated_at", flat=True).first())
+    return lidas[chave]
+
+
+def situacao_das_regras(terminal, lidas=None):
     """`em_dia`, `desatualizado` ou `sem_relatorio`, com o que falta (para a tela de terminais)."""
     relatorio = terminal.report or {}
     if not terminal.reported_at or not relatorio:
@@ -69,11 +81,8 @@ def situacao_das_regras(terminal):
         return "sem_relatorio", "Terminal ainda sem restaurante."
     if not _mesmo_instante(relatorio.get("restaurant_rules"), restaurante.updated_at):
         return "desatualizado", "O caixa ainda não aplicou a última mudança do cadastro do restaurante."
-    from apps.invoices.models import FiscalConfig
-
-    fiscal = FiscalConfig.objects.filter(account_id=terminal.account_id, restaurant=restaurante, is_active=True,
-                                         document_model="65").order_by("-updated_at").first()
-    if fiscal is not None and relatorio.get("fiscal_rules") and not _mesmo_instante(relatorio["fiscal_rules"], fiscal.updated_at):
+    fiscal = _fiscal_da_loja(terminal, {} if lidas is None else lidas)
+    if fiscal is not None and relatorio.get("fiscal_rules") and not _mesmo_instante(relatorio["fiscal_rules"], fiscal):
         return "desatualizado", "O caixa ainda não aplicou a última mudança da configuração fiscal."
     return "em_dia", ""
 
