@@ -75,6 +75,10 @@ class PdvTerminal(TenantBaseModel):
     installation_id = models.CharField(max_length=120, db_index=True,
                                        help_text="UUID da instalacao, gerado e persistido pelo proprio terminal.")
     public_key = models.CharField(max_length=64, blank=True, default="", help_text="Ed25519 (base64) que assina as vendas.")
+    lan_public_key = models.CharField(max_length=64, blank=True, default="",
+                                      help_text="Ed25519 (base64) com que o terminal se apresenta aos colegas na rede da loja.")
+    report = models.JSONField(default=dict, blank=True, help_text="O que está valendo no terminal (relatorio_do_terminal.py).")
+    reported_at = models.DateTimeField(null=True, blank=True)
     name = models.CharField(max_length=120, blank=True, help_text='Nome amigavel, ex.: "Balcao 01".')
     device_type = models.CharField(max_length=16, choices=TYPE_CHOICES, default=TYPE_DESKTOP)
     role = models.CharField(max_length=16, choices=ROLE_CHOICES, default=ROLE_SECONDARY)

@@ -9,6 +9,31 @@ from apps.payments.models import CashMovement, CashRegister, CashStation, PdvTer
 class PdvTerminalSerializer(TenantModelSerializer):
     label = serializers.CharField(read_only=True)
     restaurant_name = serializers.CharField(source="restaurant.trade_name", read_only=True, default=None)
+    # O que o terminal reportou (relatorio_do_terminal.py) contra o cadastro de agora: a tela de terminais.
+    rules_status = serializers.SerializerMethodField()
+    rules_message = serializers.SerializerMethodField()
+    app_version = serializers.SerializerMethodField()
+    communicator_version = serializers.SerializerMethodField()
+
+    def _situacao(self, obj):
+        from apps.payments.relatorio_do_terminal import situacao_das_regras
+
+        cache = self.context.setdefault("_situacao_dos_terminais", {})
+        if obj.pk not in cache:
+            cache[obj.pk] = situacao_das_regras(obj)
+        return cache[obj.pk]
+
+    def get_rules_status(self, obj):
+        return self._situacao(obj)[0]
+
+    def get_rules_message(self, obj):
+        return self._situacao(obj)[1] or (obj.report or {}).get("blocked_reason", "")
+
+    def get_app_version(self, obj):
+        return (obj.report or {}).get("app_version", "")
+
+    def get_communicator_version(self, obj):
+        return (obj.report or {}).get("communicator_version", "")
 
     class Meta:
         model = PdvTerminal
@@ -16,7 +41,8 @@ class PdvTerminalSerializer(TenantModelSerializer):
         # `installation_id` é a identidade da instalação: quem a define é o
         # próprio terminal, no primeiro contato. Aceitar reescrita pela API
         # permitiria "virar" outro terminal e herdar a sessão dele.
-        read_only_fields = [*AUDIT_READ_ONLY_FIELDS, "installation_id", "last_seen_at", "public_key"]
+        read_only_fields = [*AUDIT_READ_ONLY_FIELDS, "installation_id", "last_seen_at", "public_key", "lan_public_key",
+                            "report", "reported_at"]
 
 
 class CashStationSerializer(TenantModelSerializer):

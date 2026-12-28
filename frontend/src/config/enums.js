@@ -455,6 +455,12 @@ export const TERMINAL_ROLE_OPTIONS = [
 export const TERMINAL_ROLE_LABELS = Object.fromEntries(
   TERMINAL_ROLE_OPTIONS.map((option) => [option.value, option.label]),
 );
+// O que o StarChef Desktop reportou (POST /pdv-terminals/report/) contra o cadastro de agora.
+export const TERMINAL_RULES_LABELS = {
+  em_dia: "Em dia",
+  desatualizado: "Desatualizado",
+  sem_relatorio: "Sem relatório",
+};
 
 export {
   ASSET_STATUS_LABELS, ASSET_STATUS_OPTIONS, GOODS_RECEIPT_STATUS_LABELS,

@@ -462,3 +462,44 @@ class PdvTerminalViewSet(BaseTenantViewSet):
     search_fields = ["name", "installation_id"]
     ordering_fields = ["name", "last_seen_at", "created_at"]
     ordering = ["name"]
+
+    @action(detail=False, methods=["post"], url_path="report")
+    def report(self, request):
+        """O terminal (X-Terminal-Id) conta o que está valendo nele: versões, regras aplicadas e chave da rede local."""
+        from apps.core.audit import record_audit
+        from apps.core.models import AuditLog
+        from apps.payments.relatorio_do_terminal import registrar
+        from apps.payments.terminals import terminal_from_request
+
+        # A loja do terminal: a que o caixa diz estar operando, se o usuário tem acesso a ela (o administrador escolhe a
+        # loja no caixa); senão, a do perfil de quem está logado.
+        from apps.restaurants.models import Restaurant
+
+        perfil = getattr(request.user, "profile", None)
+        loja = getattr(perfil, "restaurant", None)
+        pedida = request.data.get("restaurant") if isinstance(request.data, dict) else None
+        if pedida:
+            try:
+                escolhida = Restaurant.objects.filter(pk=pedida, account=getattr(request, "account", None)).first()
+            except (ValueError, ValidationError):
+                escolhida = None  # não é um id de loja: fica a do perfil
+            if escolhida is not None and (is_tenant_admin(request.user) or getattr(perfil, "restaurant_id", None) == escolhida.pk):
+                loja = escolhida
+        terminal = terminal_from_request(request, restaurant=loja)
+        if terminal is None:
+            return Response({"detail": "Sem a identificacao do terminal (X-Terminal-Id)."}, status=status.HTTP_400_BAD_REQUEST)
+        if not terminal.is_active or terminal.revoked_at is not None:
+            return Response({"detail": "Este terminal foi revogado no StarChef."}, status=status.HTTP_403_FORBIDDEN)
+        from apps.core.access import has_role_at_least
+
+        trocada, recusada = registrar(terminal, request.data,
+                                      pode_trocar_chave=is_tenant_admin(request.user) or has_role_at_least(request.user, "manager"))
+        if trocada:
+            # Uma instalação que troca a chave da rede (reinstalada, cofre perdido) fica registrada.
+            record_audit(action=AuditLog.ACTION_UPDATED, instance=terminal, actor=request.user, request=request,
+                         reason="Chave da rede local do terminal trocada",
+                         metadata={"event": "terminal_lan_key_changed", "anterior": trocada[:12]})
+        corpo = {"terminal": str(terminal.pk), "reported_at": terminal.reported_at}
+        if recusada:
+            corpo["lan_key"] = "precisa_gerente"  # o desktop mostra: um gerente entra neste caixa para trocar a chave da rede
+        return Response(corpo)

@@ -357,11 +357,22 @@ class CommandViewSet(ResumoDosItensMixin, ScannableCodesMixin, BaseTenantViewSet
                 {"detail": "Selecione o produto a lançar na comanda."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        # Repasse de outro caixa da loja (fechamento sem internet): grava com o autor original, assinatura conferida.
+        autor, origem = request.user, None
+        if request.data.get("origem"):
+            from apps.orders.repasse_do_terminal import conferir
+
+            try:
+                original, origem = conferir(command, request.data["origem"], item_id=request.data.get("id"),
+                                            product_id=request.data["product"], quantity=request.data.get("quantity", 1))
+            except ValidationError as exc:
+                return Response({"detail": " ".join(getattr(exc, "messages", None) or [str(exc)])}, status=400)
+            autor = original or request.user
         try:
             item = launch_item(
                 command=command,
                 product=request.data["product"],
-                user=request.user,
+                user=autor,
                 quantity=request.data.get("quantity", 1),
                 unit_price=request.data.get("unit_price"),
                 customer_note=request.data.get("customer_note") or "",
@@ -377,6 +388,14 @@ class CommandViewSet(ResumoDosItensMixin, ScannableCodesMixin, BaseTenantViewSet
         except ValidationError as exc:
             detalhe = getattr(exc, "messages", None) or [str(exc)]
             return Response({"detail": " ".join(detalhe)}, status=400)
+        if origem is not None:
+            from apps.core.audit import record_audit
+            from apps.core.models import AuditLog
+
+            record_audit(action=AuditLog.ACTION_CREATED, instance=item, actor=request.user, request=request,
+                         reason=f"Lançamento repassado por outro caixa da loja (origem: {origem.label})",
+                         metadata={"event": "command_item_relayed", "origem": origem.installation_id,
+                                   "autor": str(getattr(autor, "pk", "")), "repassado_por": str(request.user.pk)})
         return Response(CommandItemSerializer(item).data, status=201)
 
     @action(detail=True, methods=["post"], url_path="send-to-kitchen")
