@@ -17,9 +17,11 @@
           <Button v-if="isOrder" label="Imprimir recibo" severity="secondary" outlined icon="pi pi-print" :loading="printing" @click="printOrder" />
           <Button v-if="isOrder && record?.payment_status === 'paid'" label="Emitir nota fiscal / DANFE" severity="secondary" outlined icon="pi pi-receipt" :loading="emittingInvoice" @click="emitOrderInvoice" />
           <InvoiceFiscalActions v-if="fiscalActionsTarget" :invoice="fiscalActionsTarget" @changed="reload" />
+          <SmartTefActions v-if="isOrder && record?.id" :order="record" @changed="reload" />
           <Button v-if="isOrder && ['open', 'awaiting_payment'].includes(record?.status)" label="Editar pedido" icon="pi pi-pencil" @click="editOrder" />
           <Button v-if="formFields" label="Editar" icon="pi pi-pencil" @click="startEdit" />
         </template>
+        <AjudaDoCadastro v-if="ajuda" :ajuda="ajuda" />
         <Button v-if="isProduct && record?.id && !isCreate" label="Imprimir etiqueta" severity="secondary" outlined icon="pi pi-tag" @click="productLabelsVisible = true" />
       </div>
     </header>
@@ -430,7 +432,7 @@
               :maxlength="field.maxlength"
               :rows="field.rows || 4"
               auto-resize
-              :disabled="isView"
+              :disabled="isView || field.readonly"
               :class="['rpage__input', { 'p-invalid': !!fieldErrors[field.name] }]"
               @update:model-value="formData[field.name] = $event"
             />
@@ -967,6 +969,7 @@ import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { voltarParaLista } from "../utils/voltarParaLista";
 import Button from "primevue/button";
+import AjudaDoCadastro from "../components/help/AjudaDoCadastro.vue";
 import Checkbox from "primevue/checkbox";
 import Column from "primevue/column";
 import DataTable from "primevue/datatable";
@@ -989,6 +992,7 @@ import ProductLabelsDialog from "../components/product/ProductLabelsDialog.vue";
 import FiscalProfileDialog from "../components/restaurant/FiscalProfileDialog.vue";
 import CosmosFiscalAssist from "../components/fiscal/CosmosFiscalAssist.vue";
 import InvoiceFiscalActions from "../components/fiscal/InvoiceFiscalActions.vue";
+import SmartTefActions from "../components/smarttef/SmartTefActions.vue";
 import PermissionAccordion from "../components/form/PermissionAccordion.vue";
 import ImageUploadField from "../components/form/ImageUploadField.vue";
 import RadioGroupField from "../components/form/RadioGroupField.vue";
@@ -1019,6 +1023,8 @@ const props = defineProps({
   // Recurso reutilizável (categorias, adicionais, etc.): o vínculo é a lista
   // `restaurants` do próprio formulário, então não injeta o seletor único.
   sharedAcrossRestaurants: { type: Boolean, default: false },
+  // O "Como configurar" do recurso (`pro.ajuda`), o mesmo botão da lista.
+  ajuda: { type: Object, default: null },
 });
 
 const route = useRoute();

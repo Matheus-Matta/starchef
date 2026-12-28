@@ -35,6 +35,9 @@ from apps.promotions.views import (
 )
 from apps.invoices.refazer_no_terminal import RefazerNoTerminalView
 from apps.invoices.views import FiscalConfigViewSet, FiscalProfileViewSet, FocusNfeWebhookView, InvoiceViewSet
+from apps.poscontrole.views import IntegracaoViewSet, VendaRecebidaViewSet
+from apps.poscontrole.views import WebhookView as PosControleWebhookView
+from apps.poscontrole.smarttef_views import CardSmartTefViewSet, SmartTefWebhookView
 from apps.kitchen.views import KdsColumnViewSet, KdsStationViewSet, KitchenItemViewSet, KitchenOrderViewSet
 from apps.sla.views import ServiceLevelAgreementViewSet
 from apps.menu.views import (
@@ -172,6 +175,9 @@ router.register("cash-discrepancy-report", CashDiscrepancyReportViewSet, basenam
 router.register("pdv-terminals", PdvTerminalViewSet, basename="pdv-terminals")
 router.register("fiscal/config", FiscalConfigViewSet, basename="fiscal-config")
 router.register("fiscal/profiles", FiscalProfileViewSet, basename="fiscal-profiles")
+router.register("integrations/poscontrole/vendas", VendaRecebidaViewSet, basename="poscontrole-vendas")
+router.register("integrations/poscontrole/smarttef/cards", CardSmartTefViewSet, basename="smarttef-cards")
+router.register("integrations/poscontrole", IntegracaoViewSet, basename="poscontrole")
 router.register("invoices", InvoiceViewSet, basename="invoices")
 router.register("printers", PrinterViewSet, basename="printers")
 router.register("print-jobs", PrintJobViewSet, basename="print-jobs")
@@ -234,6 +240,9 @@ urlpatterns = [
     path("api/v1/integrations/focus-nfe/config/", FocusNfeConfigView.as_view(), name="focus-nfe-config"),
     path("api/v1/integrations/cosmos/config/", CosmosConfigView.as_view(), name="cosmos-config"),
     path("api/v1/integrations/focus-nfe/webhook/", FocusNfeWebhookView.as_view(), name="focus-nfe-webhook"),
+    path("api/v1/integrations/poscontrole/webhook/<str:token>/", PosControleWebhookView.as_view(), name="poscontrole-webhook"),
+    path("api/v1/integrations/poscontrole/smarttef/webhook/<str:segredo>/", SmartTefWebhookView.as_view(),
+         name="smarttef-webhook"),
     # Gerenciamento da sincronização backend-to-backend. Fica fora do router
     # principal porque tem rota própria sem autenticação (a matrícula).
     path("api/v1/sync/", include("apps.synchronization.urls")),

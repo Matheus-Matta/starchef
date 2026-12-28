@@ -66,6 +66,14 @@ EXCLUDED = {
     "inbound_nfe.InboundNFeSettings": "Opcoes de quem manifesta: so a instalacao que fala com a SEFAZ (a nuvem) as usa.",
     "inbound_nfe.DFeSyncState": "Cursor NSU local do coletor SEFAZ.",
     "inbound_nfe.DFeDistributionDocument": "Fila bruta do coletor da SEFAZ (so a nuvem coleta); reprocessa-la na loja criaria as notas em dobro.",
+    # POS Controle: a integração roda no servidor que fala com a POS (a nuvem,
+    # que tem endereço público para o webhook). Levar a credencial para a loja
+    # a faria buscar e importar as mesmas vendas em dobro. O que a integração
+    # PRODUZ — o pedido, os itens, os recebimentos — sincroniza normalmente.
+    "poscontrole.Integracao": "Credencial e cursor locais do servidor que fala com a POS Controle.",
+    "poscontrole.Vinculo": "Ids da POS Controle e hash do último envio, do servidor que envia.",
+    "poscontrole.VendaRecebida": "Registro local da importação; o pedido gerado é que sincroniza.",
+    "poscontrole.CardSmartTef": "Card da maquininha no servidor que fala com o Smart TEF; o recebimento gerado é que sincroniza.",
 }
 
 

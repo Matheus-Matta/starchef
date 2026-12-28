@@ -19,8 +19,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# fonts-dejavu-core: a fonte monoespaçada do cupom que vira imagem para a
+# maquininha (`apps/poscontrole/smarttef_imagem.py`).
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends build-essential libpq-dev curl \
+    && apt-get install -y --no-install-recommends build-essential libpq-dev curl fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 # Seleciona o conjunto de dependências: development (default) ou production.

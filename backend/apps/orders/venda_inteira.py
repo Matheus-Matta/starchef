@@ -63,11 +63,13 @@ def _conferir_formato(dados):
 
 
 def executar(*, restaurant, user, dados, responder, simular=False, terminal=None,
-             installation_id="", autorizar_desconto=None, assinada=False):
+             installation_id="", autorizar_desconto=None, assinada=False, sem_gaveta=False):
     """Grava (ou simula) a venda e devolve `responder(pedido, recebimentos, nova)`.
 
     `responder` roda DENTRO da transação: na simulação é a única chance de ler
     o pedido antes de ele ser desfeito. `assinada`: ver `venda_assinada.py`.
+    `sem_gaveta`: venda cobrada fora do StarChef (POS Controle), ver
+    `register_payment`.
     """
     order_id = uuid_do_aparelho.ler(dados.get("id"), "pedido")
     if order_id is None:
@@ -89,7 +91,8 @@ def executar(*, restaurant, user, dados, responder, simular=False, terminal=None
             if not simular:
                 venda_assinada.conferir(pedido, user, dados, assinada)
             recebimentos = [] if simular else receber(
-                pedido, user, dados.get("payments") or [], terminal, installation_id, assinada)
+                pedido, user, dados.get("payments") or [], terminal, installation_id,
+                assinada=assinada, sem_gaveta=sem_gaveta)
         pedido.refresh_from_db()
         resposta = responder(pedido, recebimentos, nova)
         if simular:

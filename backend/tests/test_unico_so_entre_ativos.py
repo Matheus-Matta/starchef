@@ -28,6 +28,7 @@ CONTAM_OS_EXCLUIDOS = {
     "payments.Payment": "chave de idempotência: reaproveitar duplicaria a cobrança",
     "printers.PrintJob": "um cancelamento por item, para sempre",
     "inbound_nfe.DFeDistributionDocument": "NSU da SEFAZ é único na vida do CNPJ",
+    "poscontrole.VendaRecebida": "a venda da POS apagada aqui não pode ser importada de novo: viraria um segundo pedido pago",
     "inbound_nfe.InboundNFe": "a chave de acesso da NF-e é única no país",
     "inbound_nfe.NFeEvent": "evento fiscal é único por chave/código/sequência",
     "inbound_nfe.NFeManifestation": "manifestação é única por nota/evento/sequência",
