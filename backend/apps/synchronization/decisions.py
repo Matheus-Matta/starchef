@@ -63,6 +63,7 @@ EXCLUDED = {
     # manifestacoes viajam (`catalog_clone.py`); o cursor, a trava e a fila
     # bruta sao do coletor e nao tem uso na loja.
     "inbound_nfe.DFeGlobalConfig": "Configuracao e trava local do coletor SEFAZ.",
+    "inbound_nfe.InboundNFeSettings": "Opcoes de quem manifesta: so a instalacao que fala com a SEFAZ (a nuvem) as usa.",
     "inbound_nfe.DFeSyncState": "Cursor NSU local do coletor SEFAZ.",
     "inbound_nfe.DFeDistributionDocument": "Fila bruta do coletor da SEFAZ (so a nuvem coleta); reprocessa-la na loja criaria as notas em dobro.",
 }

@@ -167,6 +167,12 @@ class InboundNFe(TenantModel):
     XML_STATUS_FULL_XML_PENDING = "full_xml_pending"
     XML_STATUS_FULL_XML_AVAILABLE = "full_xml_available"
     XML_STATUS_FULL_XML_ERROR = "full_xml_error"
+    # Passou dos 90 dias: a SEFAZ não distribui mais; só importando o arquivo.
+    XML_STATUS_DISTRIBUTION_EXPIRED = "distribution_expired"
+
+    XML_SOURCE_SEFAZ = "SEFAZ_DISTRIBUTION"
+    XML_SOURCE_MANUAL = "MANUAL_UPLOAD"
+    XML_SOURCE_CHOICES = [(XML_SOURCE_SEFAZ, "Baixado da SEFAZ"), (XML_SOURCE_MANUAL, "Arquivo importado")]
 
     MANIFEST_NONE = "none"
     MANIFEST_SCIENCE_PENDING = "science_pending"
@@ -190,35 +196,17 @@ class InboundNFe(TenantModel):
         db_index=True
     )
 
-    nsu = models.CharField(
-        max_length=15,
-        blank=True
-    )
+    nsu = models.CharField(max_length=15, blank=True)
 
-    number = models.CharField(
-        max_length=20,
-        blank=True
-    )
+    number = models.CharField(max_length=20, blank=True)
 
-    series = models.CharField(
-        max_length=10,
-        blank=True
-    )
+    series = models.CharField(max_length=10, blank=True)
 
-    issue_date = models.DateTimeField(
-        null=True,
-        blank=True
-    )
+    issue_date = models.DateTimeField(null=True, blank=True)
 
-    supplier_cnpj = models.CharField(
-        max_length=14,
-        blank=True
-    )
+    supplier_cnpj = models.CharField(max_length=14, blank=True)
 
-    supplier_name = models.CharField(
-        max_length=180,
-        blank=True
-    )
+    supplier_name = models.CharField(max_length=180, blank=True)
 
     total_products = models.DecimalField(
         max_digits=15,
@@ -317,13 +305,12 @@ class InboundNFe(TenantModel):
         default=RECEIVING_NOT_STARTED
     )
 
-    summary_xml = models.TextField(
-        blank=True
-    )
+    summary_xml = models.TextField(blank=True)
 
-    full_xml = models.TextField(
-        blank=True
-    )
+    full_xml = models.TextField(blank=True)
+
+    xml_source = models.CharField(max_length=30, blank=True, choices=XML_SOURCE_CHOICES)
+    xml_warnings = models.JSONField(default=list, blank=True, help_text="Avisos da validação do XML importado.")
 
     ignored_at = models.DateTimeField(
         null=True,
@@ -480,6 +467,15 @@ class NFeEvent(TenantModel):
                 name="unique_nfe_event_by_account_key_code_seq"
             )
         ]
+
+    @property
+    def is_cancellation(self):
+        return self.event_code == self.EVENT_CANCEL and self.sefaz_cstat in ("", "135", "136", "155")
+
+    @property
+    def cancellation_reason(self):
+        # O processador grava o xJust em `sefaz_reason`.
+        return self.sefaz_reason if self.event_code == self.EVENT_CANCEL else ""
 
     def __str__(self):
         return f"Evento {self.event_code} ({self.event_description}) - Chave {self.access_key[:8]}... (Seq: {self.sequence})"
@@ -1073,3 +1069,6 @@ class DFeGlobalConfig(models.Model):
     def get_solo(cls):
         obj, _ = cls.objects.get_or_create(id=1)
         return obj
+
+
+from apps.inbound_nfe.models_config import InboundNFeSettings  # noqa: E402,F401

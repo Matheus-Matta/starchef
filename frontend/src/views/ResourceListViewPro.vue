@@ -53,6 +53,7 @@
           <button v-if="primaryAction" class="rpro-btn rpro-btn--primary" type="button" @click="runPrimary">
             <i :class="primaryAction.icon || 'pi pi-plus'" /> {{ primaryAction.label }}
           </button>
+          <InboundSettingsButton v-if="props.endpoint === '/inbound-nfe/'" :restaurant-id="inboundRestaurantId" />
           <InboundHelpButton v-if="props.endpoint === '/inbound-nfe/' && proCfg.description" class="rpro__help-action" :description="proCfg.description" />
         </div>
       </div>
@@ -429,22 +430,14 @@
               </span>
               <template v-if="data.fiscal_status !== 'CANCELLED' && data.status !== 'cancelled'">
                 <button
-                  v-if="(data.status === 'summary' || data.xml_status === 'summary_only' || (!data.items_count && data.xml_status !== 'full_xml_available')) && data.manifestation_status !== 'science_registered' && data.manifestation_status !== 'confirmed'"
+                  v-if="xmlActionOf(data)"
                   type="button"
-                  class="rpro-btn rpro-btn--primary rpro-btn--xs ml-1"
-                  title="Dar Ciência da Operação (210210) e baixar XML completo da SEFAZ"
-                  @click.stop="openScienceConfirmDialog(data)"
+                  class="rpro-btn rpro-btn--xs ml-1"
+                  :class="xmlActionOf(data) === 'fetch' ? 'rpro-btn--ghost' : 'rpro-btn--primary'"
+                  :title="XML_ACTIONS[xmlActionOf(data)].title"
+                  @click.stop="runXmlAction(data)"
                 >
-                  <i class="pi pi-bolt mr-1" /> Dar Ciência
-                </button>
-                <button
-                  v-else-if="(data.manifestation_status === 'science_registered' || data.manifestation_status === 'confirmed') && data.xml_status !== 'full_xml_available'"
-                  type="button"
-                  class="rpro-btn rpro-btn--ghost rpro-btn--xs ml-1"
-                  title="Reconsultar XML completo na SEFAZ (consChNFe)"
-                  @click.stop="retryFetchFullXmlDirect(data)"
-                >
-                  <i class="pi pi-cloud-download text-indigo-400 mr-1" /> Baixar XML
+                  <i :class="XML_ACTIONS[xmlActionOf(data)].icon" class="mr-1" /> {{ XML_ACTIONS[xmlActionOf(data)].label }}
                 </button>
               </template>
             </span>
@@ -1092,6 +1085,8 @@
           </div>
         </div>
 
+        <InboundFiscalPanel :invoice="inboundDetailData" @manifest="openManifestDialog(inboundDetailData, $event)" />
+
         <!-- Tabela de Produtos / Itens -->
         <div class="rpro__inbound-items-section">
           <div class="rpro__inbound-items-head flex justify-between items-center">
@@ -1103,22 +1098,13 @@
             </div>
             <div class="rpro__inbound-actions flex items-center gap-2">
               <button
-                v-if="inboundDetailData.fiscal_status !== 'CANCELLED' && inboundDetailData.status !== 'cancelled' && (inboundDetailData.status === 'summary' || inboundDetailData.xml_status === 'summary_only' || (!inboundDetailData.items?.length && inboundDetailData.xml_status !== 'full_xml_available')) && inboundDetailData.manifestation_status !== 'science_registered' && inboundDetailData.manifestation_status !== 'confirmed'"
+                v-if="xmlActionOf(inboundDetailData)"
                 type="button"
                 class="rpro-btn rpro-btn--primary rpro-btn--sm"
-                title="Dar Ciência da Operação (210210) e baixar XML completo da SEFAZ"
-                @click="openScienceConfirmDialog(inboundDetailData)"
+                :title="XML_ACTIONS[xmlActionOf(inboundDetailData)].title"
+                @click="runXmlAction(inboundDetailData)"
               >
-                <i class="pi pi-bolt mr-1" /> Dar Ciência
-              </button>
-              <button
-                v-else-if="inboundDetailData.fiscal_status !== 'CANCELLED' && inboundDetailData.status !== 'cancelled' && (inboundDetailData.manifestation_status === 'science_registered' || inboundDetailData.manifestation_status === 'confirmed') && inboundDetailData.xml_status !== 'full_xml_available'"
-                type="button"
-                class="rpro-btn rpro-btn--ghost rpro-btn--sm"
-                title="Reconsultar XML completo na SEFAZ (consChNFe)"
-                @click="retryFetchFullXmlDirect(inboundDetailData)"
-              >
-                <i class="pi pi-cloud-download text-indigo-400 mr-1" /> Baixar XML
+                <i :class="XML_ACTIONS[xmlActionOf(inboundDetailData)].icon" class="mr-1" /> {{ XML_ACTIONS[xmlActionOf(inboundDetailData)].label }}
               </button>
               <button
                 type="button"
@@ -1131,7 +1117,7 @@
                 Verificar Situação SEFAZ
               </button>
               <button
-                v-if="inboundDetailData.fiscal_status !== 'CANCELLED' && inboundDetailData.status !== 'received' && inboundDetailData.status !== 'cancelled' && inboundDetailData.status !== 'ignored'"
+                v-if="hasFullXml(inboundDetailData) && inboundDetailData.fiscal_status !== 'CANCELLED' && inboundDetailData.status !== 'received' && inboundDetailData.status !== 'cancelled' && inboundDetailData.status !== 'ignored'"
                 type="button"
                 class="rpro-btn rpro-btn--primary rpro-btn--sm"
                 @click="openReceiveModalFromDetail"
@@ -2262,73 +2248,13 @@
       </template>
     </Dialog>
 
-    <!-- ── Diálogo de Confirmação: Ciência da Operação (NF-e) ── -->
-    <Dialog
-      v-model:visible="scienceConfirmDialogVisible"
-      modal
-      header="Dar ciência desta NF-e?"
-      :style="{ width: '560px', maxWidth: '95vw' }"
-      :closable="!scienceSubmitting"
-    >
-      <div v-if="selectedScienceInvoice" class="rpro__science-modal">
-        <div class="rpro__science-info-card">
-          <div class="rpro__science-row">
-            <span class="text-muted">Chave de Acesso:</span>
-            <code class="font-mono text-xs font-bold">{{ selectedScienceInvoice.access_key }}</code>
-          </div>
-          <div class="rpro__science-row">
-            <span class="text-muted">Fornecedor:</span>
-            <strong>{{ selectedScienceInvoice.supplier_name || selectedScienceInvoice.supplier_cnpj || '—' }}</strong>
-          </div>
-          <div class="rpro__science-grid">
-            <div>
-              <span class="text-muted">Número:</span>
-              <strong>{{ selectedScienceInvoice.number || '—' }}</strong>
-            </div>
-            <div>
-              <span class="text-muted">Emissão:</span>
-              <strong>{{ dateTime(selectedScienceInvoice.issue_date) }}</strong>
-            </div>
-            <div>
-              <span class="text-muted">Valor da NF-e:</span>
-              <strong class="text-emerald-400">{{ money(selectedScienceInvoice.total_invoice) }}</strong>
-            </div>
-          </div>
-        </div>
-
-        <div class="rpro__science-alert">
-          <i class="pi pi-info-circle text-2xl text-indigo-400" />
-          <div class="rpro__science-alert-text">
-            <p>
-              A <strong>Ciência da Operação (Evento 210210)</strong> informa oficialmente à SEFAZ que sua empresa tomou conhecimento desta nota fiscal para autorizar o download do XML completo com todos os produtos.
-            </p>
-            <p class="mt-2 text-xs text-amber-300">
-              ⚠️ <strong>Atenção:</strong> Ela <strong>NÃO confirma o recebimento físico</strong> da mercadoria nem lança estoque. O recebimento e conferência física ocorrem em etapa posterior.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      <template #footer>
-        <button
-          class="rpro-btn rpro-btn--ghost"
-          type="button"
-          :disabled="scienceSubmitting"
-          @click="scienceConfirmDialogVisible = false"
-        >
-          Cancelar
-        </button>
-        <button
-          class="rpro-btn rpro-btn--primary"
-          type="button"
-          :disabled="scienceSubmitting"
-          @click="confirmAndSendScience"
-        >
-          <i :class="scienceSubmitting ? 'pi pi-spin pi-spinner' : 'pi pi-bolt'" />
-          <span>{{ scienceSubmitting ? 'Enviando à SEFAZ...' : 'Dar Ciência e Obter XML' }}</span>
-        </button>
-      </template>
-    </Dialog>
+    <InboundManifestDialog
+      v-model:visible="manifestDialogVisible"
+      :invoice="manifestInvoice"
+      :mode="manifestMode"
+      @done="afterManifest"
+      @import-xml="importXmlInstead"
+    />
 
     <!-- ── Diálogo de Upload / Importação de XMLs de NF-e ── -->
     <Dialog
@@ -2479,7 +2405,11 @@ import OrderBulkDeleteDialog from "../components/data/OrderBulkDeleteDialog.vue"
 import CommandBulkResetDialog from "../components/data/CommandBulkResetDialog.vue";
 import ProductLabelsDialog from "../components/product/ProductLabelsDialog.vue";
 import CommandLinesDialog from "../components/data/CommandLinesDialog.vue";
+import InboundFiscalPanel from "../components/inbound/InboundFiscalPanel.vue";
 import InboundHelpButton from "../components/inbound/InboundHelpButton.vue";
+import InboundManifestDialog from "../components/inbound/InboundManifestDialog.vue";
+import InboundSettingsButton from "../components/inbound/InboundSettingsButton.vue";
+import { XML_ACTIONS, hasFullXml, xmlActionOf } from "../utils/inboundSituation";
 import ResourceAdvancedFiltersDialog from "../components/data/ResourceAdvancedFiltersDialog.vue";
 import ResourceDirectFilters from "../components/data/ResourceDirectFilters.vue";
 import { ASSET_STATUS_OPTIONS } from "../config/enums";
@@ -3877,39 +3807,32 @@ function formatNsuDisplay(val) {
 }
 
 // ── Ciência da Operação (210210) & Busca de XML Completo (consChNFe) ─
-const scienceConfirmDialogVisible = ref(false);
-const scienceSubmitting = ref(false);
-const selectedScienceInvoice = ref(null);
+const manifestDialogVisible = ref(false);
+const manifestInvoice = ref(null);
+const manifestMode = ref("science");
 
-function openScienceConfirmDialog(invoice) {
-  selectedScienceInvoice.value = invoice;
-  scienceConfirmDialogVisible.value = true;
+function openManifestDialog(invoice, mode) {
+  manifestInvoice.value = invoice;
+  manifestMode.value = mode;
+  manifestDialogVisible.value = true;
 }
 
-async function confirmAndSendScience() {
-  if (!selectedScienceInvoice.value) return;
-  scienceSubmitting.value = true;
-  try {
-    const { data } = await api.post(`/inbound-nfe/${selectedScienceInvoice.value.id}/register-science/`);
-    toast.add({
-      severity: data.success ? "success" : "warn",
-      summary: "Ciência da Operação",
-      detail: data.message || "Evento registrado na SEFAZ.",
-      life: 8000,
-    });
-    scienceConfirmDialogVisible.value = false;
-    await reload();
-  } catch (err) {
-    const norm = normalizeApiError(err);
-    toast.add({
-      severity: "error",
-      summary: "Falha na Manifestação SEFAZ",
-      detail: norm.message,
-      life: 8000,
-    });
-  } finally {
-    scienceSubmitting.value = false;
-  }
+function runXmlAction(invoice) {
+  const action = xmlActionOf(invoice);
+  if (action === "fetch") retryFetchFullXmlDirect(invoice);
+  else if (action === "import") openUploadXmlDialog();
+  else if (action) openManifestDialog(invoice, action);
+}
+
+async function afterManifest(invoice) {
+  await reload();
+  // Com o XML na mão, o próximo passo é a conferência: abre a nota.
+  if (inboundDetailVisible.value || hasFullXml(invoice)) await openInboundDetail(invoice);
+}
+
+function importXmlInstead() {
+  manifestDialogVisible.value = false;
+  openUploadXmlDialog();
 }
 
 async function retryFetchFullXmlDirect(invoice) {
@@ -4983,19 +4906,9 @@ const rowMenuItems = computed(() => {
           class: "rpro-menu-danger",
           command: () => openManualCancelDialog(row),
         });
-        if ((row.status === "summary" || row.xml_status === "summary_only" || (!row.items_count && row.xml_status !== "full_xml_available")) && row.manifestation_status !== "science_registered" && row.manifestation_status !== "confirmed") {
-          items.push({
-            label: "Dar ciência e obter XML",
-            icon: "pi pi-bolt",
-            command: () => openScienceConfirmDialog(row),
-          });
-        }
-        if ((row.manifestation_status === "science_registered" || row.manifestation_status === "confirmed") && row.xml_status !== "full_xml_available") {
-          items.push({
-            label: "Buscar XML Completo (SEFAZ)",
-            icon: "pi pi-cloud-download",
-            command: () => retryFetchFullXmlDirect(row),
-          });
+        const xmlAction = xmlActionOf(row);
+        if (xmlAction) {
+          items.push({ ...XML_ACTIONS[xmlAction], command: () => runXmlAction(row) });
         }
         if (row.nsu) {
           items.push({

@@ -395,6 +395,18 @@ Estoque: `/stock/positions/` aceita `supplier`, `category` (categoria dos produt
 
 Notas de entrada: EAN da nota igual ao `ean`/`gtin` de UM produto vincula sozinho (antes 0,95, abaixo do corte de 1,0); `SEM GTIN` e códigos inválidos não casam. O casamento roda em `tenant_context` da conta — na importação em segundo plano ninguém abria o contexto e nada era achado. O vínculo manual grava o EAN no produto que não tem nenhum (sem sobrescrever e sem colidir com o `ean` único da conta). A importação acha o fornecedor (`stock.Supplier`) pelo CNPJ/CPF do emitente (só dígitos) ou o cria com razão social, fantasia, IE, telefone e endereço (`apps/inbound_nfe/services/suppliers.py`); existente só ganha os campos vazios.
 
+**Manifestação e XML da nota de entrada.** Três caminhos levam ao XML completo e os três terminam em `services/aplicar_xml.py`: ciência (`POST /inbound-nfe/{id}/register-science/`, 210210, 10 dias), confirmação (`POST /inbound-nfe/{id}/manifest/`, 210200, 90 dias) e importação de XML/ZIP. Ex.: nota de 14 dias → a ciência responde 409 `science_deadline_expired` (a SEFAZ devolveria 596) e a tela oferece confirmar ou importar. Regras:
+
+- Confirmar exige `stock.manage` e `goods_received: true`; nunca é automático. `event` aceita `confirm`, `unknown` e `not_performed` (este com `reason` de 15 a 255 letras).
+- Lote `128` não é sucesso: vale o cStat do EVENTO. `135` registra; `136` registra e espera o vínculo antes de pedir o XML; `656` suspende as consultas daquele CNPJ por 1 h.
+- O prazo conta do `dhRecbto`. Só com a emissão, `deadlines.estimated` vem `true` e o prazo não bloqueia o envio.
+- Passados 90 dias sem manifestação, a situação é `confirmed_by_deadline`: uma classificação, sem protocolo.
+- Cada evento conclusivo aceita 2 registros, e a correção vai até 30 dias do primeiro. Corrigir nota que já deu entrada abre uma pendência (`NFeIssue`); não estorna estoque.
+- A importação confere destinatário, chave, modelo 55, ambiente, protocolo e assinatura (a cadeia ICP-Brasil não é validada), completa o resumo de mesma chave e não manifesta nada. O mesmo XML não reabre nota já recebida.
+- O fator de conversão aprendido vale por CNPJ + código + unidade comercial: "CX" não reaproveita o fator de "UN".
+- `GET/PUT /inbound-nfe/settings/` guarda as opções da unidade (`InboundNFeSettings`): ciência automática (desligada por padrão) e a antecedência dos avisos, que saem às 9h.
+- As duplicatas do XML aparecem em `fiscal_details.installments`; não há contas a pagar.
+
 TLS da SEFAZ nacional (`apps/inbound_nfe/services/tls_da_sefaz.py`): desde 2026
 `www.nfe.fazenda.gov.br`/`hom.nfe.fazenda.gov.br` (RecepcaoEvento, a manifestação)
 usam Let's Encrypt na cadeia "Gen Y" (YR2 → ISRG Root YR), que o `certifi` ainda não

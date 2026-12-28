@@ -25,7 +25,7 @@ from apps.inbound_nfe.serializers import (
 )
 from apps.inbound_nfe.services.matching import guardar_ean_da_nota
 from apps.inbound_nfe.services.receiving import receive_invoice
-from apps.inbound_nfe.services.manifestation import manifest_nfe
+from apps.inbound_nfe.views_manifestacao import ManifestacaoActionsMixin
 from apps.inbound_nfe.services.unlink import VinculoTravado, assert_item_editable, unlink_item
 import django_filters
 from apps.stock.models import StockLocation
@@ -83,7 +83,7 @@ class InboundNFeFilterSet(django_filters.FilterSet):
         return queryset
 
 
-class InboundNFeViewSet(BaseTenantViewSet):
+class InboundNFeViewSet(ManifestacaoActionsMixin, BaseTenantViewSet):
     queryset = InboundNFe.objects.all()
     serializer_class = InboundNFeSerializer
     filterset_class = InboundNFeFilterSet
@@ -447,8 +447,7 @@ class InboundNFeViewSet(BaseTenantViewSet):
         restaurant = None
         if restaurant_id:
             restaurant = Restaurant.all_objects.filter(id=restaurant_id, account=request.account).first()
-        if not restaurant:
-            restaurant = Restaurant.all_objects.filter(account=request.account).first()
+        # Sem unidade, o importador escolhe pelo CNPJ destinatário de cada nota.
 
         from django.core.exceptions import ValidationError
         from apps.bulk_jobs.services import queued_response
@@ -464,89 +463,6 @@ class InboundNFeViewSet(BaseTenantViewSet):
         except ValidationError as exc:
             return Response({"error": " ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(queued_response(job), status=status.HTTP_202_ACCEPTED)
-
-    @action(detail=True, methods=["post"], url_path="register-science")
-    def register_science_action(self, request, pk=None, *args, **kwargs):
-        """
-        Dispara a Ciência da Operação (evento 210210) oficial na SEFAZ e,
-        se aceito, busca imediatamente o XML completo (procNFe) via consChNFe.
-        """
-        from apps.inbound_nfe.services.manifestacao_final import SEM_REENVIO, ja_tem_manifestacao_final
-        from apps.inbound_nfe.services.manifestation import register_science
-
-        invoice = self.get_object()
-        if ja_tem_manifestacao_final(invoice):
-            return Response({**SEM_REENVIO, "invoice": self.get_serializer(invoice).data})
-        success, message = register_science(invoice, user=request.user)
-
-        invoice.refresh_from_db()
-        serializer = self.get_serializer(invoice)
-        return Response({
-            "success": success,
-            "message": message,
-            "invoice": serializer.data,
-        }, status=status.HTTP_200_OK if success else status.HTTP_400_BAD_REQUEST)
-
-    @action(detail=True, methods=["post"], url_path="fetch-full-xml")
-    def fetch_full_xml_action(self, request, pk=None, *args, **kwargs):
-        """
-        Consulta a SEFAZ diretamente pela chave de acesso (consChNFe) para
-        obter o procNFe quando a Ciência já foi registrada.
-        """
-        from apps.inbound_nfe.services.manifestation import fetch_full_xml
-
-        invoice = self.get_object()
-        success = fetch_full_xml(invoice)
-        invoice.refresh_from_db()
-        serializer = self.get_serializer(invoice)
-
-        if success:
-            return Response({
-                "success": True,
-                "message": "XML completo obtido com sucesso da SEFAZ!",
-                "invoice": serializer.data,
-            })
-        else:
-            return Response({
-                "success": False,
-                "message": "XML completo ainda em processamento na SEFAZ. Uma tentativa em segundo plano foi enfileirada.",
-                "invoice": serializer.data,
-            })
-
-    @action(detail=True, methods=["post"])
-    def manifest(self, request, pk=None, *args, **kwargs):
-        """Faz a manifestação do destinatário na SEFAZ."""
-        import re
-        from apps.inbound_nfe.services.config_fiscal import config_da_nota
-        from apps.inbound_nfe.tasks import _resolve_uf_code
-
-        invoice = self.get_object()
-        event = request.data.get("event")
-        reason = request.data.get("reason", "")
-
-        config = config_da_nota(invoice)
-        cnpj_raw = (config.cnpj if config else "") or (config.certificate_cnpj if config else "") or getattr(invoice.account, "cnpj", "")
-        cnpj = re.sub(r"\D", "", cnpj_raw or "")
-        uf_raw = (config.uf if config else "") or ""
-        uf_code = _resolve_uf_code(uf_raw)
-
-        try:
-            cstat, msg, dh = manifest_nfe(
-                account=invoice.account,
-                cnpj=cnpj,
-                access_key=invoice.access_key,
-                event_type=event,
-                uf_code=uf_code,
-                reason=reason,
-            )
-
-            if cstat in ("135", "136", "573"):
-                invoice.manifestation_status = event
-                invoice.save(update_fields=["manifestation_status"])
-
-            return Response({"cstat": cstat, "message": msg})
-        except Exception as e:
-            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
     @action(detail=True, methods=["post"])
     def receive(self, request, pk=None, *args, **kwargs):

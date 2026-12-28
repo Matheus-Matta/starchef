@@ -2,6 +2,7 @@ import difflib
 from decimal import Decimal
 from typing import Optional, Tuple
 from apps.inbound_nfe.models import SupplierItemMapping, InboundNFeItem
+from apps.inbound_nfe.services.conversao_da_unidade import fator_para_a_unidade
 from django.db.models import Q
 
 from apps.core.tenant import tenant_context
@@ -44,6 +45,13 @@ def guardar_ean_da_nota(product, ean):
     return True
 
 
+def _do_aprendizado(item, supplier_cnpj, mapping):
+    fator = fator_para_a_unidade(item, supplier_cnpj, mapping)
+    if fator is None:  # unidade nova: sugere, mas não vincula sozinho
+        return mapping.ingredient, mapping.product, mapping.conversion_factor, 0.9
+    return mapping.ingredient, mapping.product, fator, 1.0
+
+
 def attempt_matching(
     item: InboundNFeItem, supplier_cnpj: str, account
 ) -> Tuple[Optional[Ingredient], Optional[Product], Decimal, float]:
@@ -81,7 +89,7 @@ def _attempt_matching(
         ).filter(_ALVO_VIVO).first()
 
         if mapping:
-            return mapping.ingredient, mapping.product, mapping.conversion_factor, 1.0
+            return _do_aprendizado(item, clean_cnpj, mapping)
 
     # 2. Matching por supplier_cnpj + supplier_ean
     if item.ean and clean_cnpj:
@@ -92,7 +100,7 @@ def _attempt_matching(
         ).filter(_ALVO_VIVO).first()
 
         if mapping:
-            return mapping.ingredient, mapping.product, mapping.conversion_factor, 1.0
+            return _do_aprendizado(item, clean_cnpj, mapping)
 
     # 3. EAN da nota igual ao do cadastro: é o MESMO produto, e vincula sozinho
     # (antes 0,95, que nunca passava do corte de 1,0). Procura em `ean`, que é

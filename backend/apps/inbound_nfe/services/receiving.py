@@ -12,6 +12,7 @@ from apps.stock.models import (
     StockMovement,
 )
 from apps.assets.models import Asset, AssetLocationHistory
+from apps.inbound_nfe.services.pode_receber import exigir_nota_recebivel
 from apps.inbound_nfe.services.receiving_costs import calculate_stock_unit_cost, update_product_average_cost
 from apps.inbound_nfe.services.stock_entry import criar_entrada_da_nfe, registrar_linha_e_lote
 
@@ -43,14 +44,7 @@ def receive_invoice(
     receipt_notes = notes if notes is not None else receipt_notes
     invoice = InboundNFe.all_objects.select_for_update().get(id=invoice_id)
 
-    if invoice.status == InboundNFe.STATUS_RECEIVED:
-        raise ValueError("Esta NF-e já foi recebida e aplicada ao estoque.")
-
-    if invoice.status == InboundNFe.STATUS_CANCELLED:
-        raise ValueError("Não é possível receber uma NF-e cancelada.")
-
-    if invoice.status == InboundNFe.STATUS_IGNORED:
-        raise ValueError("Esta NF-e está marcada como ignorada e não pode ser recebida no estoque. Reative a nota para prosseguir.")
+    exigir_nota_recebivel(invoice)
 
     items = list(InboundNFeItem.all_objects.select_for_update().filter(invoice=invoice))
     if not items:

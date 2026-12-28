@@ -4,9 +4,9 @@ from celery import shared_task
 from django.db import transaction, IntegrityError
 from django.utils import timezone
 from datetime import timedelta
-from apps.inbound_nfe.models import (
-    DFeSyncState, DFeDistributionDocument, InboundNFe, InboundNFeItem
-)
+from apps.inbound_nfe.models import DFeSyncState, DFeDistributionDocument, InboundNFe
+from apps.inbound_nfe.services.aplicar_xml import aplicar_xml_completo
+from apps.inbound_nfe.services.consumo_da_sefaz import exigir_consulta_liberada, registrar_656
 from apps.inbound_nfe.services.sefaz_client import NFeDistribuicaoClient
 from apps.inbound_nfe.services.xml_parser import (
     parse_nfe_xml, detect_document_type
@@ -353,7 +353,10 @@ def fetch_and_process_specific_nsu(account, restaurant, nsu: str) -> dict:
     )
 
     clean_nsu = str(nsu).strip().zfill(15)
+    exigir_consulta_liberada(account, restaurant.id if restaurant else None, cnpj)
     response = client.fetch_nsu(cnpj=cnpj, uf_code=uf_code, nsu=clean_nsu)
+    if response.cstat == "656":
+        registrar_656(account, restaurant.id if restaurant else None, response)
 
     saved_count = 0
     processed_count = 0
@@ -546,6 +549,9 @@ def _process_res_nfe(doc: DFeDistributionDocument):
         except Exception as e:
             logger.error(f"Erro ao notificar resNFe: {e}")
 
+        from apps.inbound_nfe.tasks_manifestacao import dar_ciencia_se_a_loja_quiser
+        dar_ciencia_se_a_loja_quiser(inv_created)
+
         from apps.inbound_nfe.services.event_processor import apply_pending_events
         apply_pending_events(inv_created)
 
@@ -562,8 +568,6 @@ def _process_proc_nfe(doc: DFeDistributionDocument):
     Processa uma NF-e completa (procNFe).
     Cria ou atualiza InboundNFe com itens e tenta matching automático.
     """
-    from apps.inbound_nfe.services.matching import apply_mapping_to_item
-
     parsed = parse_nfe_xml(doc.xml)
 
     # Salvar chave de acesso no documento
@@ -587,8 +591,6 @@ def _process_proc_nfe(doc: DFeDistributionDocument):
             'total_invoice': parsed.total_invoice,
             'status': InboundNFe.STATUS_PENDING_MAPPING,
             'distribution_type': InboundNFe.DISTRIBUTION_FULL,
-            'xml_status': InboundNFe.XML_STATUS_FULL_XML_AVAILABLE,
-            'full_xml': doc.xml,
         }
     )
 
@@ -599,78 +601,7 @@ def _process_proc_nfe(doc: DFeDistributionDocument):
         except Exception as e:
             logger.error(f"Erro ao notificar procNFe: {e}")
 
-    if not created:
-        # Atualizar com dados completos (pode ter vindo do resNFe antes)
-        invoice.number = parsed.number or invoice.number
-        invoice.series = parsed.series or invoice.series
-        invoice.issue_date = parsed.issue_date or invoice.issue_date
-        invoice.supplier_cnpj = parsed.supplier_cnpj or invoice.supplier_cnpj
-        invoice.supplier_name = parsed.supplier_name or invoice.supplier_name
-        invoice.total_products = parsed.total_products or invoice.total_products
-        invoice.total_invoice = parsed.total_invoice or invoice.total_invoice
-        invoice.distribution_type = InboundNFe.DISTRIBUTION_FULL
-        invoice.xml_status = InboundNFe.XML_STATUS_FULL_XML_AVAILABLE
-        invoice.full_xml = doc.xml
-        if doc.nsu:
-            try:
-                if not invoice.nsu or int(doc.nsu) > int(invoice.nsu):
-                    invoice.nsu = doc.nsu
-            except (ValueError, TypeError):
-                invoice.nsu = doc.nsu
-        if invoice.status == InboundNFe.STATUS_SUMMARY:
-            invoice.status = InboundNFe.STATUS_PENDING_MAPPING
-        invoice.save()
-
-    # Criar itens se ainda não existem
-    if parsed.items:
-        existing_item_numbers = set(
-            InboundNFeItem.all_objects.filter(invoice=invoice).values_list("item_number", flat=True)
-        )
-        for p_item in parsed.items:
-            if p_item.item_number in existing_item_numbers:
-                continue
-            item = InboundNFeItem.all_objects.create(
-                account=doc.account,
-                branch=doc.branch,
-                restaurant=doc.restaurant,
-                invoice=invoice,
-                item_number=p_item.item_number,
-                supplier_code=p_item.supplier_code,
-                ean=p_item.ean,
-                description=p_item.description,
-                ncm=p_item.ncm,
-                cfop=p_item.cfop,
-                commercial_unit=p_item.commercial_unit,
-                commercial_quantity=p_item.commercial_quantity,
-                commercial_unit_value=p_item.commercial_unit_value,
-                taxable_unit=p_item.taxable_unit,
-                taxable_quantity=p_item.taxable_quantity,
-                taxable_unit_value=p_item.taxable_unit_value,
-                product_total=p_item.product_total,
-                discount=p_item.discount,
-                freight=p_item.freight,
-                insurance=p_item.insurance,
-                other_expenses=p_item.other_expenses,
-                ean_trib=p_item.ean_trib,
-                cest=p_item.cest,
-                tax_data=p_item.tax_data,
-            )
-
-            # Tentar matching automático (EAN/GTIN, SupplierMapping)
-            try:
-                apply_mapping_to_item(item, invoice.supplier_cnpj)
-            except Exception as e:
-                logger.warning(
-                    f"Matching falhou para item {item.description}: {e}"
-                )
-
-        # Verificar se todos os itens foram mapeados automaticamente
-        items_qs = InboundNFeItem.all_objects.filter(invoice=invoice)
-        if items_qs.exists() and not items_qs.filter(ingredient__isnull=True, product__isnull=True).exists():
-            invoice.status = InboundNFe.STATUS_PENDING_RECEIPT
-        else:
-            invoice.status = InboundNFe.STATUS_PENDING_MAPPING
-        invoice.save(update_fields=['status'])
+    aplicar_xml_completo(invoice, parsed, doc.xml, origem=InboundNFe.XML_SOURCE_SEFAZ, nsu=doc.nsu)
 
     # Aplicar eventos que tenham chegado previamente (ex: cancelamentos)
     from apps.inbound_nfe.services.event_processor import apply_pending_events
@@ -706,6 +637,8 @@ def fetch_full_xml_task(self, invoice_id: str):
             return
 
         success = fetch_full_xml(invoice)
+        if invoice.xml_status == InboundNFe.XML_STATUS_DISTRIBUTION_EXPIRED:
+            return  # a SEFAZ não distribui mais: insistir só gasta consulta
         if not success:
             logger.info(
                 f"fetch_full_xml_task: procNFe ainda não liberado pela SEFAZ para "
@@ -716,3 +649,7 @@ def fetch_full_xml_task(self, invoice_id: str):
         if self.request.retries < self.max_retries:
             raise self.retry(exc=exc, countdown=45 * (2 ** self.request.retries)) from exc
         logger.error(f"fetch_full_xml_task: Falha definitiva ao obter procNFe para {invoice_id}: {exc}")
+
+
+# O Celery só procura tarefas em `tasks`; as de manifestação moram ao lado.
+from apps.inbound_nfe import tasks_manifestacao  # noqa: E402,F401

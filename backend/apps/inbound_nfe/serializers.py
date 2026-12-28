@@ -1,5 +1,6 @@
 from rest_framework import serializers
 from apps.core.serializers import TenantModelSerializer, filho_reutilizavel
+from apps.inbound_nfe.serializers_situacao import SituacaoFiscalMixin
 from apps.inbound_nfe.models import (
     InboundNFe,
     InboundNFeItem,
@@ -80,7 +81,7 @@ class InboundNFeItemSerializer(TenantModelSerializer):
         )
 
 
-class InboundNFeSerializer(TenantModelSerializer):
+class InboundNFeSerializer(SituacaoFiscalMixin, TenantModelSerializer):
     items = serializers.SerializerMethodField()
     items_count = serializers.SerializerMethodField()
     ignored_items_count = serializers.SerializerMethodField()
@@ -92,6 +93,7 @@ class InboundNFeSerializer(TenantModelSerializer):
 
     class Meta:
         model = InboundNFe
+        read_only_fields = ["xml_source", "xml_warnings"]
         fields = [
             "id", "access_key", "nsu", "number", "series", "issue_date",
             "supplier_cnpj", "supplier_name", "total_products",
@@ -103,7 +105,8 @@ class InboundNFeSerializer(TenantModelSerializer):
             "last_status_check_at", "last_status_cstat", "last_status_reason",
             "stock_applied_at", "items", "items_count",
             "ignored_items_count", "active_items_count",
-            "unmapped_items_count", "has_unmapped_items", "latest_manifestation"
+            "unmapped_items_count", "has_unmapped_items", "latest_manifestation",
+            *SituacaoFiscalMixin.CAMPOS,
         ]
 
     def get_latest_manifestation(self, obj):

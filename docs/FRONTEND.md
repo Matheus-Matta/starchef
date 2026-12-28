@@ -169,6 +169,8 @@ cadastro/sincronização da empresa na Focus; não existe um segundo upload. A t
 mostra se o certificado está configurado, seus metadados e o último NSU
 consultado.
 
+O botão de XML da nota de entrada vem de `xmlActionOf` (`utils/inboundSituation.js`): dar ciência, confirmar, baixar ou importar, um só por vez, igual na lista, no menu e no detalhe. `InboundManifestDialog.vue` envia a manifestação e, se a SEFAZ disser que a ciência venceu, troca para a oferta de confirmar ou importar, sem enviar sozinho. `InboundFiscalPanel.vue` mostra prazos, avisos, parcelas e histórico no detalhe; `InboundSettingsButton.vue` abre as opções da unidade.
+
 Em **Notas Fiscais de Entrada**, o seletor à esquerda de “Exportar Selecionadas”
 escolhe a unidade da lista e da consulta manual à SEFAZ. Ele carrega todas as
 unidades permitidas para a conta e não depende da barra lateral. A opção

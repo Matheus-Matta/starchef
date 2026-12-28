@@ -445,10 +445,10 @@ CELERY_BEAT_SCHEDULE = {
     "cardapio-consumo-executar": {"task": "cardapio_consumo.executar_vencidos", "schedule": 600.0},
     "cardapio-consumo-aviso-de-vespera": {"task": "cardapio_consumo.avisar_faltas_de_amanha",
                                           "schedule": crontab(hour=16, minute=0)},
-    "sync-inbound-nfe-sefaz": {
-        "task": "apps.inbound_nfe.tasks.sync_all_inbound_nfe",
-        "schedule": 5 * 3600.0,  # Consulta automática na SEFAZ a cada 5 horas
-    },
+    "inbound-nfe-aviso-de-prazo": {"task": "apps.inbound_nfe.tasks_manifestacao.avisar_prazos_de_manifestacao",
+                                   "schedule": crontab(hour=9, minute=0)},
+    # Consulta automática na SEFAZ a cada 5 horas
+    "sync-inbound-nfe-sefaz": {"task": "apps.inbound_nfe.tasks.sync_all_inbound_nfe", "schedule": 5 * 3600.0},
 }
 
 # ── Sincronização backend-to-backend ─────────────────────────────────────────
