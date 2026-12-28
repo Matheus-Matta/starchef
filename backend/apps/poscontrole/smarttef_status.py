@@ -40,8 +40,9 @@ def aplicar(card, corpo=None, *, cliente=None):
         dados = corpo or cliente.consultar_impressao(card.identificador)
         status = dados.get("print_status")
     with transaction.atomic():
-        card = (CardSmartTef.all_objects.select_for_update().select_related("integracao", "pedido", "pagamento")
-                .get(pk=card.pk))
+        # Só a integração vem junto: pedido e pagamento podem ser nulos, e o Postgres recusa
+        # FOR UPDATE no lado nulo da junção. Lidos depois da trava, eles também vêm atuais.
+        card = CardSmartTef.all_objects.select_for_update().select_related("integracao").get(pk=card.pk)
         card.status = status or card.status
         card.dados = dados
         if card.tipo == CardSmartTef.TIPO_PAGAMENTO:
