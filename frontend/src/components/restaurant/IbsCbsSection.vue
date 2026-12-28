@@ -5,8 +5,12 @@
       <h2>IBS e CBS na nota</h2>
       <p>
         Com isto ligado, cada item leva o CST e o cClassTrib do perfil fiscal do
-        produto e os valores de IBS e CBS calculados na emissão. A alíquota vem do
-        ano da nota (2026: CBS 0,9%, IBS estadual 0,1%, IBS municipal 0%).
+        produto e os valores de IBS e CBS calculados na emissão. As regras já vêm
+        preenchidas com o padrão oficial; mude só o que o contador pedir.
+      </p>
+      <p>
+        Até 28/02/2027 é só destaque: o cliente paga o mesmo preço, e PIS e COFINS
+        continuam como estão. A cobrança está prevista para 01/03/2027.
       </p>
     </header>
 
@@ -15,11 +19,11 @@
         <strong>Enviar IBS/CBS</strong>
         <p>
           Ligue primeiro em Homologação e confira uma nota autorizada antes de ligar
-          em Produção. Produto sem CST/cClassTrib no perfil aparece como pendência
-          do cadastro.
+          em Produção.
         </p>
         <p v-if="isSimples" data-test="ibscbs-simples" class="ibscbs__note">
-          Simples Nacional não precisa informar IBS/CBS em 2026.
+          Simples Nacional não precisa informar IBS/CBS até 28/02/2027. Em 2027 a
+          nota sai sem o grupo, a menos que você ligue o envio em "Regras e alíquotas".
         </p>
       </div>
       <div class="ibscbs__switch">
@@ -31,12 +35,20 @@
         <small>{{ config.ibs_cbs_enabled ? "Ligado" : "Desligado" }}</small>
       </div>
     </div>
+
+    <IbsCbsOptions
+      v-if="config.ibs_cbs_opcoes"
+      :value="config.ibs_cbs_opcoes"
+      @update="(v) => emit('update-field', 'ibs_cbs_opcoes', v)"
+    />
   </section>
 </template>
 
 <script setup>
 import { computed } from "vue";
 import InputSwitch from "primevue/inputswitch";
+
+import IbsCbsOptions from "./IbsCbsOptions.vue";
 
 // O flag é da loja e começa desligado: o grupo muda o XML de toda nota, e só a
 // homologação confirma o leiaute (docs/FISCAL_IBS_CBS.md).

@@ -12,7 +12,7 @@ recusou.
 """
 from decimal import Decimal
 
-from apps.invoices import cfop_do_csosn, ibs_cbs
+from apps.invoices import cfop_do_csosn, ibs_cbs_vigencia
 from apps.invoices.codigos_fiscais import codigo
 from apps.invoices.fiscal import only_digits
 from apps.invoices.models import FiscalConfig
@@ -23,7 +23,8 @@ from apps.invoices.providers_erros import FiscalRejection
 class DocumentoFiscal(DocumentoRegras):
     """Monta o item e o documento a partir das regras (`documento_regras`)."""
 
-    def _build_item(self, item, config, *, discount=Decimal("0.00"), other_expenses=Decimal("0.00"), ano=None):
+    def _build_item(self, item, config, *, discount=Decimal("0.00"), other_expenses=Decimal("0.00"), dia=None,
+                    gorjeta=Decimal("0.00")):
         payload = {
             "numero_item": item.line_number,
             "codigo_produto": item.code or str(item.line_number),
@@ -70,11 +71,10 @@ class DocumentoFiscal(DocumentoRegras):
         if item.cofins_rate:
             payload["cofins_base_calculo"] = str(item.total_price)
             payload["cofins_aliquota_porcentual"] = str(item.cofins_rate)
-        if getattr(config, "ibs_cbs_enabled", False) and item.ibs_cbs_cst:
-            # A base é o valor do item depois do rateio do desconto e das despesas.
-            payload.update(ibs_cbs.campos_do_item(
-                item, base=item.total_price - discount + other_expenses,
-                ano=ano or ibs_cbs.ano_da_emissao(None), rotulo=type(self).rotulo))
+        # A base parte do valor do item depois do rateio do desconto e das despesas.
+        payload.update(ibs_cbs_vigencia.campos_do_item(
+            item, payload, valor=item.total_price - discount + other_expenses - gorjeta,
+            config=config, dia=dia, rotulo=type(self).rotulo))
         return payload
 
     def _build_payload(self, invoice, config):
@@ -85,6 +85,8 @@ class DocumentoFiscal(DocumentoRegras):
         other_expenses = self._validate_totals(invoice, items)
         discounts_by_item = self._allocate_discount(items, invoice.discount_total)
         expenses_by_item = self._allocate_total(items, other_expenses)
+        gorjeta_by_item = self._allocate_total(
+            items, ibs_cbs_vigencia.gorjeta_fora_da_base(invoice, config, other_expenses))
         payments = self._build_payments(invoice)
         change_total = self._troco(payments, invoice.total_amount)
         payload = {
@@ -115,7 +117,8 @@ class DocumentoFiscal(DocumentoRegras):
                     config,
                     discount=discounts_by_item.get(item.pk, Decimal("0.00")),
                     other_expenses=expenses_by_item.get(item.pk, Decimal("0.00")),
-                    ano=ibs_cbs.ano_da_emissao(invoice.fiscal_payload.get("emission")),
+                    dia=ibs_cbs_vigencia.dia_da_emissao(invoice.fiscal_payload.get("emission")),
+                    gorjeta=gorjeta_by_item.get(item.pk, Decimal("0.00")),
                 )
                 for item in items
             ],

@@ -13,7 +13,6 @@ nasceu no formato dela, ver `documento.py`); a ACBrLib as traduz para o INI em
 `acbrlib/ini_ibs_cbs.py`.
 """
 from collections import namedtuple
-from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from apps.invoices.providers_erros import FiscalRejection
@@ -25,11 +24,15 @@ CEM = Decimal("100")
 Aliquotas = namedtuple("Aliquotas", "ibs_uf ibs_mun cbs")
 
 #: Alíquotas de referência por ano, em %. 2026 é o ano de teste (LC 214/2025,
-#: art. 343): CBS 0,9% e IBS 0,1%, todo ele estadual. Ano que falta aqui
+#: art. 343): CBS 0,9% e IBS 0,1%, todo ele estadual. Em 2027 a CBS é a
+#: referência de 10,5% (Resolução do Senado 61/2026) MENOS 0,1 ponto (art. 347),
+#: que vira o IBS, metade estadual e metade municipal (art. 344). 2028 repete o
+#: IBS, mas a CBS depende de nova resolução do Senado. Ano que falta aqui
 #: RECUSA a nota, de propósito: inventar uma alíquota produziria um documento
 #: aceito e errado. Cadastrar o ano seguinte é tarefa de dezembro.
 ALIQUOTAS = {
     2026: Aliquotas(ibs_uf=Decimal("0.10"), ibs_mun=Decimal("0.00"), cbs=Decimal("0.90")),
+    2027: Aliquotas(ibs_uf=Decimal("0.05"), ibs_mun=Decimal("0.05"), cbs=Decimal("10.40")),
 }
 
 #: Os CST que o StarChef sabe montar. Os demais (550, 620, 800...) exigem
@@ -97,24 +100,17 @@ def erros_do_perfil(*, cst, cclass_trib, reducao, diferimento):
     return erros
 
 
-def aliquotas_do_ano(ano, *, rotulo="Emissor"):
+def aliquotas_do_ano(ano, *, rotulo="Emissor", tabela=None):
+    """`tabela` é a da loja (`{"2027": {"cbs": "10.40", ...}}`); sem ela, a do sistema."""
     try:
+        if tabela is not None:
+            return Aliquotas(**{nome: Decimal(valor) for nome, valor in tabela[str(ano)].items()})
         return ALIQUOTAS[ano]
     except KeyError:
         raise FiscalRejection(
             f"{rotulo}: as alíquotas de referência do IBS/CBS de {ano} não estão "
-            "cadastradas no StarChef (apps/invoices/ibs_cbs.py)."
+            "cadastradas. Informe-as em Configuração fiscal › Reforma tributária."
         ) from None
-
-
-def ano_da_emissao(data_emissao):
-    if isinstance(data_emissao, datetime):
-        return data_emissao.year
-    if data_emissao:
-        return datetime.fromisoformat(str(data_emissao)).year
-    from django.utils import timezone
-
-    return timezone.localdate().year
 
 
 def _tributo(prefixo, *, base, aliquota, reducao, diferimento):
@@ -134,7 +130,7 @@ def _tributo(prefixo, *, base, aliquota, reducao, diferimento):
     return campos
 
 
-def campos_do_item(item, *, base, ano, rotulo="Emissor"):
+def campos_do_item(item, *, base, ano, rotulo="Emissor", tabela=None):
     """Os campos de IBS/CBS de um item da nota, já calculados.
 
     `base` é o valor do item depois do rateio: produto - desconto + outras
@@ -147,7 +143,7 @@ def campos_do_item(item, *, base, ano, rotulo="Emissor"):
     }
     if item.ibs_cbs_cst in CST_SEM_VALOR:
         return campos
-    aliquotas = aliquotas_do_ano(ano, rotulo=rotulo)
+    aliquotas = aliquotas_do_ano(ano, rotulo=rotulo, tabela=tabela)
     base = Decimal(base).quantize(CENTAVO, rounding=ROUND_HALF_UP)
     campos["ibs_cbs_base_calculo"] = str(base)
     for prefixo in TRIBUTOS:

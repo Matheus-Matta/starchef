@@ -13,14 +13,14 @@ Os defeitos que estes testes impedem:
 * o total calculado sobre a nota em vez de somar os itens arredondados.
 """
 import configparser
+import datetime
 from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
-from django.utils import timezone
 
 from apps.core.tenant import tenant_context
-from apps.invoices import ibs_cbs
+from apps.invoices import ibs_cbs, ibs_cbs_vigencia
 from apps.invoices.models import FiscalProfile
 from apps.invoices.providers_erros import FiscalRejection
 from apps.invoices.serializers import FiscalProfileSerializer
@@ -101,7 +101,8 @@ def test_perfil_sem_ibs_cbs_continua_valido():
 # ── INI da ACBrLib ────────────────────────────────────────────────────────────
 
 def _com_perfil(ambiente, monkeypatch, *, ligado=True, **regra):
-    monkeypatch.setitem(ibs_cbs.ALIQUOTAS, timezone.localdate().year, ALIQUOTAS_2026)
+    # Presos em 2026: a virada do ano tem os testes dela (test_ibs_cbs_2027.py).
+    monkeypatch.setattr(ibs_cbs_vigencia, "dia_da_emissao", lambda *_: datetime.date(2026, 12, 15))
     ambiente.config.ibs_cbs_enabled = ligado
     ambiente.config.default_profile = FiscalProfile.objects.create(
         account=ambiente.config.account, name="Prato", ncm="21069090", csosn="102", **regra)
@@ -150,6 +151,8 @@ def test_a_regra_e_copiada_para_o_item_da_nota(ambiente, monkeypatch):
 
 
 def test_flag_ligado_e_perfil_sem_cst_vira_pendencia_do_cadastro(ambiente, monkeypatch):
+    ambiente.config.ibs_cbs_opcoes = {"codigo_padrao": "exigir"}
+    ambiente.config.save(update_fields=["ibs_cbs_opcoes"])
     _com_perfil(ambiente, monkeypatch)
 
     nota = _emitir_com(ambiente, monkeypatch, Comunicador("online"))
@@ -168,7 +171,7 @@ def test_regra_e_flag_viajam_para_a_loja():
     por_modelo = {e.model_label: e for e in registry.entries.values()}
     for modelo, campos in {
         "invoices.FiscalProfile": ibs_cbs_campos(),
-        "invoices.FiscalConfig": {"ibs_cbs_enabled"},
+        "invoices.FiscalConfig": {"ibs_cbs_enabled", "ibs_cbs_opcoes"},
         "invoices.InvoiceItem": ibs_cbs_campos(),
     }.items():
         entrada = por_modelo[modelo]

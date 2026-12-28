@@ -5,6 +5,7 @@ from rest_framework import serializers
 
 from apps.core.serializers import AUDIT_READ_ONLY_FIELDS, TenantModelSerializer
 from apps.invoices.fiscal import format_access_key
+from apps.invoices.ibs_cbs_opcoes import IbsCbsOpcoesField
 from apps.invoices.models import (
     FiscalConfig,
     FiscalProfile,
@@ -87,10 +88,9 @@ class FiscalConfigSerializer(TenantModelSerializer):
     has_certificate = serializers.SerializerMethodField()
     account_allows_local_fiscal = serializers.SerializerMethodField()
     has_certificate_password = serializers.SerializerMethodField()
+    ibs_cbs_opcoes = IbsCbsOpcoesField(required=False)
     certificate_password = serializers.CharField(
-        write_only=True,
-        required=False,
-        allow_blank=True,
+        write_only=True, required=False, allow_blank=True,
         style={"input_type": "password"},
         help_text="Senha do certificado A1.",
     )

@@ -210,14 +210,14 @@ def fiscal_item_issues(item, *, crt, ibs_cbs=False):
     ele — nao o cadastro de hoje — que diz se aquela nota podia sair.
     """
     return fiscal_profile_issues(
-        item, crt=crt, subject=item.description or f"item {item.line_number}", ibs_cbs=ibs_cbs
-    )
+        item, crt=crt, subject=item.description or f"item {item.line_number}", ibs_cbs=ibs_cbs)
 
 
 def fiscal_invoice_issues(invoice, config):
     """Tudo que falta para os itens desta nota formarem uma NFC-e valida."""
-    issues = []
+    from apps.invoices.ibs_cbs_vigencia import exige_codigo
+    issues, ibs_cbs = [], exige_codigo(config)
     for item in invoice.items.all().order_by("line_number"):
-        for issue in fiscal_item_issues(item, crt=config.crt, ibs_cbs=config.ibs_cbs_enabled):
+        for issue in fiscal_item_issues(item, crt=config.crt, ibs_cbs=ibs_cbs):
             issues.append({**issue, "line_number": item.line_number, "product": str(item.product_id or "")})
     return issues

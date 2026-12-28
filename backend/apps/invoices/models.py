@@ -3,7 +3,7 @@ from django.db import models
 
 from apps.core.models import TenantModel
 from apps.core.vinculo_restaurantes import restaurantes_vinculados
-from apps.invoices.models_ibs_cbs import IbsCbsCampos
+from apps.invoices.models_ibs_cbs import IbsCbsCampos, IbsCbsDaLoja
 from apps.invoices.serie_do_terminal import SerieDoTerminal  # noqa: F401 — a série de cada StarChef Desktop
 
 
@@ -117,7 +117,7 @@ def validar_emissao_local(*, local_fiscal_enabled, local_fiscal_contingency,
     return erros
 
 
-class FiscalConfig(TenantModel):
+class FiscalConfig(IbsCbsDaLoja, TenantModel):
     """Configuracao fiscal da filial (emitente + parametros de emissao).
 
     Campos SECRETOS/EXTERNOS ficam em branco ate a configuracao real:
@@ -288,10 +288,6 @@ class FiscalConfig(TenantModel):
             "Recusar a emissao quando o perfil fiscal de algum item estiver incompleto, "
             "em vez de completar com valores padrao."
         ),
-    )
-    # Desligado ate a loja homologar: o grupo IBS/CBS muda o XML de toda nota.
-    ibs_cbs_enabled = models.BooleanField(
-        default=False, help_text="Envia o grupo IBS/CBS (reforma tributaria) em cada item da nota."
     )
     is_active = models.BooleanField(default=True)
 

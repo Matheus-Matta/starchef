@@ -357,7 +357,7 @@ const EDITABLE_FIELDS = [
   "csc_id", "qr_base_url", "portal_url", "dfe_ult_nsu",
   // Emissão local: o endereço do Comunicador e as duas chaves que a ligam.
   "local_fiscal_enabled", "local_fiscal_contingency", "local_fiscal_url",
-  "offline_contingency", "cloud_emission", "cloud_series", "ibs_cbs_enabled",
+  "offline_contingency", "cloud_emission", "cloud_series", "ibs_cbs_enabled", "ibs_cbs_opcoes",
 ];
 // Em branco significa "não alterar" — o GET nunca devolve segredo.
 const SECRET_FIELDS = ["csc_token", "provider_token", "certificate_password"];
@@ -385,7 +385,7 @@ const form = reactive({
   local_fiscal_contingency: false,
   local_fiscal_url: "",
   offline_contingency: false,
-  ibs_cbs_enabled: false,
+  ibs_cbs_enabled: false, ibs_cbs_opcoes: null,
   cloud_emission: false,
   cloud_series: null,
   cloud_next_number: 1,

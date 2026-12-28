@@ -22,7 +22,7 @@ describe("IbsCbsSection", () => {
     expect(tela.emitted("update-field")[0]).toEqual(["ibs_cbs_enabled", true]);
   });
 
-  it("no Simples avisa que em 2026 não é obrigatório", () => {
+  it("no Simples avisa até quando não é obrigatório", () => {
     expect(montar({ crt: "1" }).find('[data-test="ibscbs-simples"]').exists()).toBe(true);
     expect(montar({ crt: "3" }).find('[data-test="ibscbs-simples"]').exists()).toBe(false);
   });

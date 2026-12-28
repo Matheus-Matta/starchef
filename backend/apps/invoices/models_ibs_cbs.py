@@ -30,9 +30,34 @@ class IbsCbsCampos(models.Model):
         abstract = True
 
 
+class IbsCbsDaLoja(models.Model):
+    """O que a LOJA decide sobre o grupo, no `FiscalConfig`."""
+
+    # Desligado ate a loja homologar: o grupo IBS/CBS muda o XML de toda nota.
+    ibs_cbs_enabled = models.BooleanField(
+        default=False, help_text="Envia o grupo IBS/CBS (reforma tributaria) em cada item da nota."
+    )
+    ibs_cbs_opcoes = models.JSONField(
+        default=dict, blank=True,
+        help_text="So o que a loja mudou do padrao (apps/invoices/ibs_cbs_opcoes.py). Vazio = tudo no padrao.",
+    )
+
+    class Meta:
+        abstract = True
+
+
 CAMPOS = ("ibs_cbs_cst", "ibs_cbs_cclass_trib", "ibs_cbs_reducao", "ibs_cbs_diferimento")
 
 
-def retrato(perfil):
-    """A regra do perfil copiada para o item da nota; sem perfil, os padrões."""
-    return {campo: getattr(perfil, campo) for campo in CAMPOS} if perfil else {}
+def retrato(perfil, config=None):
+    """A regra do perfil copiada para o item da nota.
+
+    Perfil em branco leva o código padrão da loja, já no retrato: mudar o padrão
+    depois não pode mexer numa nota emitida.
+    """
+    from apps.invoices.ibs_cbs_opcoes import codigo_padrao
+
+    if not getattr(perfil, "ibs_cbs_cst", ""):
+        codigo = codigo_padrao(config)
+        return dict(zip(CAMPOS, codigo, strict=False)) if codigo else {}
+    return {campo: getattr(perfil, campo) for campo in CAMPOS}

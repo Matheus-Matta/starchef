@@ -1,6 +1,7 @@
 function appendValue(payload, field, value) {
   if (value === null || value === undefined) return;
-  payload.append(field, String(value));
+  // Objeto (as opções de IBS/CBS) vai como JSON: String() daria "[object Object]".
+  payload.append(field, typeof value === "object" ? JSON.stringify(value) : String(value));
 }
 
 export function buildFiscalConfigPayload({

@@ -41,7 +41,7 @@ from apps.invoices.cancelar_do_desktop import provedor_do_cancelamento
 from apps.invoices.nota_do_desktop import PROVEDOR as PROVEDOR_DESKTOP, recusar_se_do_desktop
 from apps.invoices.chave_do_emitente import emitente_da_chave
 from apps.invoices import imprimir_aguardando
-from apps.invoices import contingencia_offline, lei_da_transparencia, models_ibs_cbs, numero_ja_usado
+from apps.invoices import contingencia_offline, ibs_cbs_vigencia, lei_da_transparencia, models_ibs_cbs, numero_ja_usado
 from apps.invoices.providers import (
     FiscalAmbiguous,
     provider_class_for,
@@ -514,7 +514,7 @@ def rebuild_invoice_items(invoice, order, config, *, items=None, user=None):
             pis_rate=(profile.pis_rate if profile else 0),
             cofins_cst=(profile.cofins_cst if profile else "49"),
             cofins_rate=(profile.cofins_rate if profile else 0),
-            **models_ibs_cbs.retrato(profile),
+            **models_ibs_cbs.retrato(profile, config),
             unit=unit,
             quantity=order_item.quantity,
             unit_price=order_item.unit_price,
@@ -1254,7 +1254,7 @@ def fiscal_readiness(config, *, products=None):
         for product in products:
             profile = product.fiscal_profile or config.default_profile
             issues = fiscal_profile_issues(profile, crt=config.crt, subject=product.name,
-                                          ibs_cbs=config.ibs_cbs_enabled)
+                                          ibs_cbs=ibs_cbs_vigencia.exige_codigo(config))
             if issues:
                 product_reports.append(
                     {
