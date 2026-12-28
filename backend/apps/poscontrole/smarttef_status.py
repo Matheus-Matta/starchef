@@ -43,6 +43,8 @@ def aplicar(card, corpo=None, *, cliente=None):
         # Só a integração vem junto: pedido e pagamento podem ser nulos, e o Postgres recusa
         # FOR UPDATE no lado nulo da junção. Lidos depois da trava, eles também vêm atuais.
         card = CardSmartTef.all_objects.select_for_update().select_related("integracao").get(pk=card.pk)
+        if _atrasada(card, status):
+            return card
         card.status = status or card.status
         card.dados = dados
         if card.tipo == CardSmartTef.TIPO_PAGAMENTO:
@@ -54,6 +56,13 @@ def aplicar(card, corpo=None, *, cliente=None):
                 card.motivo = str(dados.get("message") or dados.get("reason") or "")[:500]
         card.save(update_fields=["status", "dados", "motivo", "pagamento", "updated_at"])
     return card
+
+
+def _atrasada(card, status):
+    """A consulta é feita antes da trava: uma resposta velha pode ser gravada depois da nova."""
+    if card.tipo != CardSmartTef.TIPO_PAGAMENTO:
+        return False
+    return card.status == ESTORNADA or (card.pagamento_id is not None and status in CardSmartTef.AGUARDANDO)
 
 
 def _valor(dados, card):

@@ -64,6 +64,7 @@ def _tentar(integracao, registro):
     from django.core.exceptions import ValidationError
 
     from apps.orders.venda_inteira import VendaEmConflito
+    from apps.payments.recebimento_por_uuid import RecebimentoEmConflito
 
     registro.tentativas += 1
     try:
@@ -73,7 +74,7 @@ def _tentar(integracao, registro):
             raise VendaInvalida("Escolha o operador da integração: é quem assina os pedidos importados.")
         with transaction.atomic():
             pedido, registro.ajuste = _gravar(integracao, registro)
-    except (ValidationError, VendaEmConflito) as falha:
+    except (ValidationError, VendaEmConflito, RecebimentoEmConflito) as falha:
         registro.situacao, registro.pedido, registro.erro = VendaRecebida.SITUACAO_ERRO, None, _motivo(falha)
     else:
         registro.situacao, registro.pedido, registro.erro = VendaRecebida.SITUACAO_IMPORTADA, pedido, ""

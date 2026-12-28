@@ -2,6 +2,7 @@ from django.urls import reverse
 from rest_framework import serializers
 
 from apps.poscontrole import formas_mapa, smarttef_formas
+from apps.poscontrole.enderecos import endereco_oficial
 from apps.poscontrole.models import Integracao, VendaRecebida
 
 SEGREDOS = ("senha", "chave_da_assinatura", "smarttef_token", "smarttef_chave")
@@ -56,6 +57,18 @@ class IntegracaoSerializer(serializers.ModelSerializer):
 
     def get_url_do_webhook_smarttef(self, obj):
         return _absoluta(self, reverse("smarttef-webhook", kwargs={"segredo": obj.smarttef_segredo}))
+
+    def _endereco(self, valor, fornecedor):
+        try:
+            return endereco_oficial(valor, fornecedor)
+        except ValueError as falha:
+            raise serializers.ValidationError(str(falha)) from falha
+
+    def validate_url_base(self, valor):
+        return self._endereco(valor, "POS Controle")
+
+    def validate_smarttef_url(self, valor):
+        return self._endereco(valor, "Smart TEF")
 
     def validate_unidades(self, valor):
         if not isinstance(valor, dict) or not all(isinstance(v, (str, int)) for v in valor.values()):

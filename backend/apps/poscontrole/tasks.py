@@ -6,6 +6,7 @@ outras: cada uma roda no próprio `try`, e o erro fica gravado nela.
 import logging
 
 from celery import shared_task
+from celery.exceptions import SoftTimeLimitExceeded
 
 from apps.poscontrole.busca import buscar_vendas, integracoes_ativas
 from apps.poscontrole.catalogo import enviar_catalogo
@@ -15,22 +16,26 @@ from apps.poscontrole.venda_formato import VendaInvalida
 logger = logging.getLogger(__name__)
 
 
+def _uma_por_vez(integracoes, executar, o_que):
+    for integracao in integracoes:
+        try:
+            executar(integracao)
+        except SoftTimeLimitExceeded:
+            raise  # o tempo é da rodada inteira
+        except (PosControleErro, VendaInvalida) as falha:
+            logger.warning("POS Controle %s: %s falhou: %s", integracao.pk, o_que, falha)
+        except Exception:  # defeito inesperado numa loja: com o rastro no log, e as outras seguem
+            logger.exception("POS Controle %s: %s parou com erro inesperado", integracao.pk, o_que)
+
+
 @shared_task(name="poscontrole.buscar_vendas", soft_time_limit=300, time_limit=360)
 def buscar_vendas_de_todas():
-    for integracao in integracoes_ativas(buscar_vendas=True):
-        try:
-            buscar_vendas(integracao)
-        except (PosControleErro, VendaInvalida) as falha:
-            logger.warning("POS Controle %s: busca de vendas falhou: %s", integracao.pk, falha)
+    _uma_por_vez(integracoes_ativas(buscar_vendas=True), buscar_vendas, "busca de vendas")
 
 
 @shared_task(name="poscontrole.enviar_catalogos", soft_time_limit=600, time_limit=660)
 def enviar_catalogos():
-    for integracao in integracoes_ativas():
-        try:
-            enviar_catalogo(integracao)
-        except PosControleErro as falha:
-            logger.warning("POS Controle %s: envio do catálogo falhou: %s", integracao.pk, falha)
+    _uma_por_vez(integracoes_ativas(), enviar_catalogo, "envio do catálogo")
 
 
 @shared_task(name="poscontrole.smarttef_consultar", soft_time_limit=300, time_limit=360)
@@ -50,8 +55,18 @@ def consultar_cards_da_maquininha():
     pendentes = CardSmartTef.all_objects.filter(
         deleted_at__isnull=True, status__in=EM_ANDAMENTO,
         created_at__gte=timezone.now() - timedelta(hours=24)).select_related("integracao")
+    fora_do_ar = set()
     for card in pendentes:
+        if card.integracao_id in fora_do_ar:
+            continue
         try:
             aplicar(card)
+        except SoftTimeLimitExceeded:
+            raise
         except SmartTefErro as falha:
+            if falha.http is None:
+                # Sem resposta: cada card desta loja esperaria os mesmos 20s, e a rodada acabaria nela.
+                fora_do_ar.add(card.integracao_id)
             logger.warning("Smart TEF %s: consulta do card %s falhou: %s", card.integracao_id, card.pk, falha)
+        except Exception:  # um card estranho não deixa as outras cobranças sem recebimento
+            logger.exception("Smart TEF %s: card %s parou com erro inesperado", card.integracao_id, card.pk)

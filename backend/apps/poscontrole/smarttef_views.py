@@ -119,8 +119,9 @@ class SmartTefWebhookView(APIView):
 
     def post(self, request, segredo):
         integracao = Integracao.all_objects.filter(smarttef_segredo=segredo, deleted_at__isnull=True).first()
+        # Em bytes: `compare_digest` levanta TypeError com texto acentuado, e o aviso daria 500.
         if integracao is None or not hmac.compare_digest(
-                request.headers.get("Authorization", ""), f"Bearer {segredo}"):
+                request.headers.get("Authorization", "").encode(), f"Bearer {segredo}".encode()):
             return Response({"detail": "Webhook Smart TEF não encontrado."}, status=status.HTTP_404_NOT_FOUND)
         corpo = request.data if isinstance(request.data, dict) else {}
         identificador = corpo.get("payment_identifier") or corpo.get("print_identifier") or corpo.get("identifier")

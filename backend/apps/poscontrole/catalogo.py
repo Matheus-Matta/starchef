@@ -9,6 +9,7 @@ A rodada inteira roda com a integração travada: a do botão "Enviar agora" e a
 do agendamento, juntas, mandariam o mesmo produto novo duas vezes, e a POS
 criaria dois (o produto novo ainda não tem o id dela para ser atualizado).
 """
+from celery.exceptions import SoftTimeLimitExceeded
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -26,16 +27,24 @@ def enviar_catalogo(integracao, *, cliente=None, forcar=False, sincronizar=False
     `sincronizar` é o botão "Sincronizar produtos": casa antes com o que já
     existe na POS (`catalogo_casar`) e manda tudo, mudado ou não.
     """
-    try:
-        with transaction.atomic():
-            travada = Integracao.all_objects.select_for_update().get(pk=integracao.pk)
+    with transaction.atomic():
+        # `no_key`: a trava comum também segura quem grava uma linha LIGADA à integração, e a
+        # venda do webhook e a cobrança na maquininha esperavam o catálogo inteiro terminar.
+        travada = Integracao.all_objects.select_for_update(no_key=True).get(pk=integracao.pk)
+        interrompida = None
+        try:
             resumo = _enviar(travada, cliente or Cliente(travada), forcar or sincronizar, sincronizar)
+        except (PosControleErro, SoftTimeLimitExceeded) as falha:
+            # Sobe só DEPOIS de gravar: desfazer aqui apagaria os ids dos lotes que a POS já
+            # aceitou, e a próxima rodada criaria esses produtos de novo lá.
+            interrompida = falha
+            travada.ultimo_erro = (str(falha) or "O envio passou do tempo; a próxima rodada continua.")[:2000]
+        else:
             travada.ultimo_envio_em, travada.ultimo_erro = timezone.now(), ""
-            travada.save(update_fields=["ultimo_envio_em", "ultimo_erro", "updated_at"])
-            return resumo
-    except PosControleErro as falha:
-        Integracao.all_objects.filter(pk=integracao.pk).update(ultimo_erro=str(falha)[:2000])
-        raise
+        travada.save(update_fields=["ultimo_envio_em", "ultimo_erro", "updated_at"])
+    if interrompida is not None:
+        raise interrompida
+    return resumo
 
 
 def _produtos(integracao):

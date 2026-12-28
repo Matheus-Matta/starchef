@@ -351,6 +351,11 @@ Estorno: **Pedir estorno** (gerente) manda `estornar` → `SOL_EST`. Quem estorn
 Quem usa: cobrar e imprimir, caixa para cima; pedir estorno, gerente para
 cima; configurar, administrador.
 
+Os dois endereços de API só aceitam HTTPS e o domínio oficial
+(`poscontrole.com.br` e `smarttef.mobi`, em `enderecos.py`): quem chama é o
+servidor, e um endereço livre deixaria um cadastro alcançar a rede interna. Se
+o fornecedor mudar de domínio, é lá que se acrescenta.
+
 ### 6.4 O que ainda falta (Smart TEF)
 
 - **Homologar com uma loja real.** Testado com um Smart TEF falso que segue a

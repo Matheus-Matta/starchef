@@ -17,7 +17,7 @@
       <p v-if="emAndamento(card)">Passe o cartão na maquininha. Esta tela atualiza sozinha.</p>
       <p v-if="card.motivo" class="smarttef-motivo">{{ card.motivo }}</p>
       <Button v-if="card.status === 'PDT'" label="Cancelar cobrança" severity="danger" outlined :loading="enviando" @click="cancelar" />
-      <Button v-if="!emAndamento(card)" label="Fechar" @click="fechar" />
+      <Button :label="emAndamento(card) ? 'Acompanhar depois' : 'Fechar'" :outlined="emAndamento(card)" @click="fechar" />
     </div>
   </Dialog>
 </template>
@@ -62,7 +62,20 @@ onMounted(async () => {
     disponivel.value = false; // sem permissão (garçom) ou sem integração: sem botões
   }
 });
-onBeforeUnmount(() => clearInterval(relogio));
+onBeforeUnmount(parar);
+
+// Uma consulta por vez: a próxima só é marcada quando a anterior responde. Com
+// `setInterval`, o Smart TEF lento acumulava consultas e o aviso saía repetido.
+function agendar() {
+  clearTimeout(relogio);
+  relogio = setTimeout(acompanhar, 4000);
+}
+
+// Sair da espera não cancela nada: o servidor continua consultando sozinho.
+function parar() {
+  clearTimeout(relogio);
+  relogio = null;
+}
 
 function falhou(summary, error) {
   toast.add({ severity: "error", summary, detail: normalizeApiError(error).message, life: 7000 });
@@ -78,7 +91,7 @@ async function cobrar() {
   enviando.value = true;
   try {
     card.value = (await api.post(`${BASE}cobrar/`, corpoDaCobranca(props.order, form), { timeout: 30_000 })).data;
-    relogio = setInterval(acompanhar, 4000);
+    agendar();
   } catch (error) {
     falhou("A cobrança não foi para a maquininha", error);
   } finally {
@@ -87,14 +100,20 @@ async function cobrar() {
 }
 
 async function acompanhar() {
+  const esta = relogio;
+  let novo;
   try {
     // `consultar` pergunta ao Smart TEF: funciona mesmo sem o webhook chegar.
-    card.value = (await api.post(`${BASE}${card.value.id}/consultar/`, {}, { timeout: 30_000 })).data;
+    novo = (await api.post(`${BASE}${card.value.id}/consultar/`, {}, { timeout: 30_000 })).data;
   } catch {
-    return; // rede oscilou: tenta de novo no próximo tique
+    novo = null; // rede oscilou: tenta de novo no próximo tique
   }
-  if (!emAndamento(card.value)) {
-    clearInterval(relogio);
+  // Cancelada ou fechada enquanto a resposta vinha: ela é velha.
+  if (relogio !== esta) return;
+  if (novo) card.value = novo;
+  if (emAndamento(card.value)) agendar();
+  else {
+    parar();
     toast.add({ ...desfecho(card.value), life: 7000 });
     emit("changed");
   }
@@ -104,7 +123,7 @@ async function cancelar() {
   enviando.value = true;
   try {
     card.value = (await api.post(`${BASE}${card.value.id}/cancelar/`, {})).data;
-    clearInterval(relogio);
+    parar();
   } catch (error) {
     falhou("Não foi possível cancelar a cobrança", error);
   } finally {
@@ -113,7 +132,7 @@ async function cancelar() {
 }
 
 function fechar() {
-  clearInterval(relogio);
+  parar();
   visivel.value = false;
 }
 
